@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.1.0';
+const VERSION='2.3.0';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -97,7 +97,9 @@ function plan(d){
   ];
   return {first,swap,tasks:T};
 }
-const tasksFor=(d,kid)=>{const p=plan(d);return p.tasks.filter(t=>!t.w||t.w===kid).map(t=>({...t,sub:t.rank?(kid===p.first?'1. dran':'2. dran'):t.sub}))};
+const ctasks=()=>((S.data.meta.ctasks||{}).list)||[];
+const customFor=(d,kid)=>{const k=key(d),i=(d.getDay()+6)%7;return ctasks().filter(c=>(c.who==='Beide'||c.who===kid)&&(c.date?c.date===k:(c.days||[0,1,2,3,4,5,6]).includes(i))).map(c=>({id:'c_'+c.id,t:c.t,i:c.i||'⭐',sub:c.date?'einmalig':(c.who==='Beide'?'für beide':''),custom:c.id}))};
+const tasksFor=(d,kid)=>{const p=plan(d);return [...p.tasks.filter(t=>!t.w||t.w===kid).map(t=>({...t,sub:t.rank?(kid===p.first?'1. dran':'2. dran'):t.sub})),...customFor(d,kid)]};
 const isDone=(k,kid,id)=>!!(S.data.done[k]||{})[id+'-'+kid];
 function weekStars(kid){let n=0;const m=monday(S.sel);for(let j=0;j<7;j++){const k=key(add(m,j)),dn=S.data.done[k]||{};n+=Object.entries(dn).filter(([x,v])=>v&&x.endsWith('-'+kid)).length}return n}
 
@@ -192,9 +194,9 @@ function viewToday(){
 function kidCard(d,kid){
   const k=key(d),ts=tasksFor(d,kid),done=ts.filter(t=>isDone(k,kid,t.id)),open=ts.filter(t=>!isDone(k,kid,t.id));
   const pct=ts.length?Math.round(done.length/ts.length*100):0,C=2*Math.PI*24;
-  const row=t=>{const dn=isDone(k,kid,t.id);return `<button class="task ${dn?'done':''}" data-a="tick" data-kid="${kid}" data-id="${t.id}" data-k="${k}"><span class="ti">${t.i}</span><span class="tw"><span>${esc(t.t)}</span>${t.sub?`<small>${esc(t.sub)}</small>`:''}</span><span class="ck">✓</span></button>`};
+  const row=t=>{const dn=isDone(k,kid,t.id);return `<button class="task ${dn?'done':''}" ${t.custom?`data-lp="task" data-i="${t.custom}" `:''}data-a="tick" data-kid="${kid}" data-id="${t.id}" data-k="${k}"><span class="ti">${t.i}</span><span class="tw"><span>${esc(t.t)}</span>${t.sub?`<small>${esc(t.sub)}</small>`:''}</span><span class="ck">✓</span></button>`};
   return `<section class="kid ${kid==='Emilia'?'emi':''}"><div class="kid-head"><span class="ava">${kid==='Lukas'?'🦊':'🐱'}</span><div><h3>${kid}</h3><div class="stars">⭐ ${weekStars(kid)} ${weekStars(kid)===1?'Stern':'Sterne'} diese Woche</div></div><div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--c2)" stroke-width="7"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}" style="transition:stroke-dashoffset .5s"/></svg><span class="pct">${done.length}/${ts.length}</span></div></div>
-  ${!open.length?`<div class="allgood">🎉 Alles geschafft, ${kid}!</div>`:''}${open.map(row).join('')}${done.length&&open.length?'<div class="donehead">Erledigt</div>':''}${done.map(row).join('')}</section>`;
+  ${!open.length?`<div class="allgood">🎉 Alles geschafft, ${kid}!</div>`:''}${open.map(row).join('')}${done.length&&open.length?'<div class="donehead">Erledigt</div>':''}${done.map(row).join('')}<button class="addtask" data-a="taskNew" data-kid="${kid}">＋ Aufgabe hinzufügen</button></section>`;
 }
 function viewWeek(){
   const m=monday(S.sel),t=key(new Date());
@@ -258,6 +260,21 @@ function favSheet(k){
   ${f.length?`<div class="favs">${f.map((x,i)=>`<button class="fav" data-lp="fav" data-i="${i}" data-a="useFav" data-k="${k}" data-v="${esc(x)}">${mealIcon(x)} ${esc(x)}</button>`).join('')}</div>`:'<div class="empty">Noch keine Favoriten gespeichert.</div>'}
   <div class="voice" style="box-shadow:none;background:var(--bg);margin-top:8px"><input id="favIn" placeholder="Neues Lieblingsgericht…"><button class="btn amber" data-a="favAdd" data-k="${k}">＋</button></div>`);
 }
+
+const TEMOS=['⭐','📖','🧹','🧸','🐈','🐕','🌱','🗑️','👕','🛏️','🎹','✏️','📚','🥣','🪥','🚿','🧺','🎒','🚲','💧'];
+const WDS=['Mo','Di','Mi','Do','Fr','Sa','So'];
+function taskSheet(id,kid){
+  const c=ctasks().find(x=>x.id===id)||{who:kid||'Beide',days:[0,1,2,3,4,5,6],i:'⭐'};
+  sheet(`<h3>${id?'✏️ Aufgabe ändern':'＋ Neue Aufgabe'}</h3>
+  <label class="field"><span>Was ist zu tun?</span><input id="tT" value="${esc(c.t||'')}" placeholder="z. B. Blumen gießen" autocomplete="off"></label>
+  <div class="field"><span>Für wen?</span><div class="seg" id="tW">${['Lukas','Emilia','Beide'].map(w=>`<button class="chipbtn ${c.who===w?'on':''}" data-a="segPick" data-v="${w}">${w==='Lukas'?'🦊 ':w==='Emilia'?'🐱 ':'👫 '}${w}</button>`).join('')}</div></div>
+  <div class="field"><span>An welchen Tagen?</span><div class="seg" id="tD">${WDS.map((d,j)=>`<button class="chipbtn ${(c.days||[]).includes(j)&&!c.date?'on':''}" data-a="dayTog" data-v="${j}">${d}</button>`).join('')}</div></div>
+  <label class="field"><span>Oder nur einmalig am (optional)</span><input id="tDt" type="date" value="${c.date||''}"></label>
+  <div class="field"><span>Symbol</span><div class="emopick" id="tI">${TEMOS.map(x=>`<button class="${(c.i||'⭐')===x?'on':''}" data-a="emoPick" data-v="${x}">${x}</button>`).join('')}</div></div>
+  <div class="btnrow" style="margin-top:8px">${id?`<button class="btn danger" data-a="taskDel" data-id="${id}">Löschen</button>`:''}<button class="btn ghost" data-a="closeSheet">Abbrechen</button><button class="btn vio" data-a="taskSave" data-id="${id||''}">Speichern</button></div>`);
+  if(!id)setTimeout(()=>$('tT')&&$('tT').focus(),250);
+}
+function taskMenu(id){const c=ctasks().find(x=>x.id===id);if(!c)return;sheet(`<h3>${c.i||'⭐'} ${esc(c.t)}</h3><div class="menu"><button class="mi" data-a="taskEdit" data-id="${id}">✏️ Ändern</button><button class="mi" data-a="taskDel" data-id="${id}" style="color:var(--red)">🗑️ Löschen</button><button class="mi" data-a="closeSheet">Abbrechen</button></div>`)}
 function favMenu(i,k){const x=favs()[i];sheet(`<h3>${mealIcon(x)} ${esc(x)}</h3><div class="menu"><button class="mi" data-a="favRename" data-i="${i}" data-k="${k}">✏️ Umbenennen</button><button class="mi" data-a="favDel" data-i="${i}" data-k="${k}" style="color:var(--red)">🗑️ Aus Favoriten entfernen</button><button class="mi" data-a="favs" data-k="${k}">Abbrechen</button></div>`)}
 function recipeSheet(id,k){
   const r=RECIPES.find(x=>x.id===id);if(!r)return;const days=[0,1,2,3,4,5,6].map(j=>key(add(new Date(),j)));k=k||key(S.sel);
@@ -282,11 +299,41 @@ function wbParse(title,wt){
 async function wbSearch(q){
   const r=await fetch(WB+'?action=query&list=search&srsearch='+encodeURIComponent(q+' Kochbuch')+'&srnamespace=0&srlimit=20&format=json&origin=*');
   if(!r.ok)throw new Error('http');const j=await r.json();
-  return (j.query.search||[]).map(x=>x.title).filter(t=>/^Kochbuch\/\s*\S/.test(t)&&!/Vorlage|Navigation|Projekt|verwaiste|Rezeptsammlung|Alle Rezepte|Kategorie|Kochbuch\/\s*$/i.test(t)).slice(0,8);
+  return (j.query.search||[]).map(x=>x.title).filter(t=>/^Kochbuch\/\s*\S/.test(t)&&!/Vorlage|Navigation|Druckversion|Hauptseite|Projekt|verwaiste|Rezeptsammlung|Alle Rezepte|Kategorie|Kochbuch\/\s*$/i.test(t)).slice(0,8);
 }
 async function wbGet(title){
   const r=await fetch(WB+'?action=parse&page='+encodeURIComponent(title)+'&prop=wikitext&redirects=1&format=json&origin=*');
   if(!r.ok)throw new Error('http');const j=await r.json();return wbParse(j.parse.title,j.parse.wikitext['*']);
+}
+
+const PROXIES=[u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),u=>'https://corsproxy.io/?url='+encodeURIComponent(u),u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u),u=>'https://thingproxy.freeboard.io/fetch/'+u,u=>'https://api.cors.lol/?url='+encodeURIComponent(u)];
+function oneProxy(p,u){return new Promise((res,rej)=>{const ctl=new AbortController(),to=setTimeout(()=>{ctl.abort();rej(new Error('t'))},14000);fetch(p(u),{signal:ctl.signal}).then(r=>r.ok?r.text():Promise.reject(new Error('s'))).then(t=>{clearTimeout(to);t.length>2000&&!/^\s*\{"data":null/.test(t)?res(t):rej(new Error('x'))}).catch(e=>{clearTimeout(to);rej(e)})})}
+async function proxyFetch(u,rounds=3){
+  for(let i=0;i<rounds;i++){try{return await Promise.any(PROXIES.map(p=>oneProxy(p,u)))}catch(e){}}
+  throw new Error('proxy');
+}
+async function ckSearch(q){
+  const h=await proxyFetch('https://www.chefkoch.de/rs/s0/'+encodeURIComponent(q).replace(/%20/g,'+')+'/Rezepte.html');
+  const seen=new Set(),out=[];
+  for(const m of h.matchAll(/\/rezepte\/(\d+)\/([A-Za-z0-9-]+)\.html/g)){
+    if(seen.has(m[1]))continue;seen.add(m[1]);
+    out.push({t:m[2].replace(/-/g,' '),u:'https://www.chefkoch.de/rezepte/'+m[1]+'/'+m[2]+'.html',src:'Chefkoch'});
+    if(out.length>=8)break;
+  }
+  return out;
+}
+const isoMin=v=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?/.exec(v||'');return m?((+m[1]||0)*60+(+m[2]||0)):0};
+async function ckGet(u){
+  const h=await proxyFetch(u);let rec=null;
+  for(const m of h.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)){
+    try{const d=JSON.parse(m[1]);const L=Array.isArray(d)?d:(d['@graph']||[d]);const f=L.find(x=>x&&(x['@type']==='Recipe'||(Array.isArray(x['@type'])&&x['@type'].includes('Recipe'))));if(f){rec=f;break}}catch(e){}
+  }
+  if(!rec)throw new Error('norecipe');
+  let steps=[];const walk=x=>{if(!x)return;if(typeof x==='string'){x.split(/\n+/).forEach(l=>{l=wbClean(l);if(l)steps.push(l)})}else if(Array.isArray(x))x.forEach(walk);else if(x.itemListElement)walk(x.itemListElement);else if(x.text)walk(x.text)};
+  walk(rec.recipeInstructions);
+  const y=[].concat(rec.recipeYield||[]).map(String).find(v=>/portion|person|stück/i.test(v))||'';
+  const mins=isoMin(rec.totalTime);
+  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,src:'Chefkoch'};
 }
 const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
 function webSheet(k,q,res,state){
@@ -294,28 +341,34 @@ function webSheet(k,q,res,state){
   sheet(`<h3>🌐 Rezept im Internet suchen</h3>
   <div class="voice" style="box-shadow:none;background:var(--amber2)"><button class="mic" style="background:linear-gradient(135deg,#f0a53a,#d98a1c)" data-a="webMic">🎤</button><input id="wIn" value="${esc(q)}" placeholder="Gericht, z. B. Gulasch" enterkeyhint="search" autocomplete="off"></div>
   <div class="btnrow" style="margin-top:10px"><button class="btn amber big" data-a="webGo" data-k="${k||''}">🔎 Suchen</button></div>
-  ${state==='load'?'<div class="empty">Suche läuft …</div>':''}
-  ${state==='err'?'<div class="empty">Keine Verbindung. Bitte Internet prüfen.</div>':''}
-  ${res&&!res.length&&!state?`<div class="empty">Dazu gibt es im Kochbuch nichts. Versuch ein einfacheres Wort oder suche direkt bei:</div>${extLinks(q)}`:''}
-  ${res&&res.length?`<div class="menu" style="margin-top:12px">${res.map(t=>`<button class="mi" data-a="webOpen" data-t="${esc(t)}" data-k="${k||''}" data-q="${esc(q)}">🍽️ ${esc(t.replace(/^Kochbuch\/\s*/,''))}</button>`).join('')}</div>${extLinks(q)}`:''}
-  <p class="hint" style="margin-top:12px">Quelle: Wikibooks Kochbuch (frei lizenziert)</p>`);
+  ${state==='load'?'<div class="empty">Suche läuft … das kann bis zu 20 Sekunden dauern</div>':''}
+  ${state==='more'?'<p class="hint" style="margin-top:10px">Weitere Treffer werden noch gesucht …</p>':''}
+  ${state==='err'?'<div class="empty">Die Suche hat gerade nicht geklappt. Bitte gleich noch einmal versuchen.</div>':''}
+  ${res&&!res.length&&state!=='more'?`<div class="empty">Dazu wurde nichts gefunden. Versuch ein einfacheres Wort oder suche direkt bei:</div>${extLinks(q)}`:''}
+  ${res&&res.length?`<div class="menu" style="margin-top:12px">${res.map(x=>`<button class="mi" data-a="webOpen" data-w="${esc(x.w||'')}" data-u="${esc(x.u||'')}" data-k="${k||''}" data-q="${esc(q)}">🍽️ ${esc(x.t)} <small style="color:var(--muted);font-weight:700">· ${x.src}</small></button>`).join('')}</div>${extLinks(q)}`:''}
+  <p class="hint" style="margin-top:12px">Quellen: Chefkoch und Wikibooks Kochbuch</p>`);
   if(!res&&!state)setTimeout(()=>$('wIn')&&$('wIn').focus(),250);
 }
 async function webRun(k,q){
-  q=q.trim();if(!q)return;k=k||S.wk||key(S.sel);S.wk=k;S.wq=q;webSheet(k,q,null,'load');
-  try{const res=await wbSearch(q);S.wres=res;webSheet(k,q,res)}catch(e){webSheet(k,q,null,'err')}
+  q=q.trim();if(!q)return;k=k||S.wk||key(S.sel);S.wk=k;S.wq=q;const id=S.wid=(S.wid||0)+1;S.wres=[];let pend=2,fail=0;
+  webSheet(k,q,null,'load');
+  const done=(list,ok)=>{if(id!==S.wid)return;pend--;if(!ok)fail++;S.wres=[...S.wres,...list];
+    if(!$('wIn'))return;
+    if(S.wres.length)webSheet(k,q,S.wres,pend?'more':null);else if(pend)webSheet(k,q,null,'load');else webSheet(k,q,fail===2?null:[],fail===2?'err':null)};
+  ckSearch(q).then(l=>done(l,true),e=>{console.warn('ck',e);done([],false)});
+  wbSearch(q).then(t=>done(t.map(x=>({t:x.replace(/^Kochbuch\/\s*/,''),w:x,src:'Wikibooks'})),true),()=>done([],false));
 }
-async function webOpen(t,k,q){
+async function webOpen(w,u,k,q){
   sheet('<div class="empty">Rezept wird geladen …</div>');
   try{
-    const r=await wbGet(t);S.wr=r;const days=[0,1,2,3,4,5,6].map(j=>key(add(new Date(),j)));k=k||key(S.sel);
+    const r=u?await ckGet(u):await wbGet(w);S.wr=r;const days=[0,1,2,3,4,5,6].map(j=>key(add(new Date(),j)));k=k||key(S.sel);
     sheet(`<div class="recipe"><span class="re" style="font-size:2.6rem;width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--amber2)">🍽️</span><h2>${esc(r.title)}</h2><div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${r.zeit?`<span class="mt">⏱ ${esc(r.zeit)}</span>`:''}${r.por?`<span class="mt">👥 ${esc(r.por)} Portionen</span>`:''}<span class="mt">🌐 Internet</span></div>
     <h4>Zutaten</h4>${r.ing.length?`<ul>${r.ing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="hint">Keine Zutatenliste gefunden – siehe Originalseite.</p>'}
     <h4>Zubereitung</h4>${r.steps.length?`<ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="hint">Keine Schritte gefunden – siehe Originalseite.</p>'}
-    <p class="hint" style="margin-top:12px">Quelle: <a href="${r.url}" target="_blank" rel="noopener">Wikibooks Kochbuch</a> (CC BY-SA)</p>
+    <p class="hint" style="margin-top:12px">Quelle: <a href="${r.url}" target="_blank" rel="noopener">${r.src||'Wikibooks Kochbuch'}</a>${r.src?'':' (CC BY-SA)'} · Originalseite öffnen für Fotos und Bewertungen</p>
     <h4>In den Essensplan</h4><label class="field"><select id="rDay">${(days.includes(k)?days:[k,...days]).map(d=>`<option value="${d}" ${d===k?'selected':''}>${esc(dayLabel(d))}${meal(d)?' – '+esc(meal(d)):''}</option>`).join('')}</select></label>
     <div class="btnrow"><button class="btn" data-a="webShop">🛒 Zutaten auf die Liste</button><button class="btn" data-a="favAddName" data-v="${esc(r.title)}">⭐ Merken</button><button class="btn" data-a="webBack" data-k="${k}" data-q="${esc(q||S.wq||'')}">‹ Zurück</button><button class="btn amber" data-a="webPlan">Eintragen</button></div></div>`);
-  }catch(e){sheet('<div class="empty">Das Rezept konnte nicht geladen werden.</div><div class="btnrow"><button class="btn" data-a="webBack" data-k="'+(k||'')+'" data-q="'+esc(q||'')+'">‹ Zurück</button></div>')}
+  }catch(e){sheet('<div class="empty">Das Rezept konnte gerade nicht geladen werden. Bitte noch einmal versuchen.</div><div class="btnrow"><button class="btn" data-a="webBack" data-k="'+(k||'')+'" data-q="'+esc(q||'')+'">‹ Zurück</button></div>')}
 }
 function ideaSheet(k,cat){
   cat=cat||S.ideaCat||'Alle';S.ideaCat=cat;const pool=RECIPES.filter(r=>cat==='Alle'||r.cat===cat);
@@ -357,6 +410,14 @@ const A={
   newEvent:()=>eventSheet(),
   editEvent:el=>{const e=S.data.events[el.dataset.id];if(e)eventSheet({id:el.dataset.id,...e,occ:el.dataset.k})},
   gameInfo:el=>{const g=GAMES.find(x=>x.id===el.dataset.id);sheet(`<h3>🤾 ${esc(g.title)}</h3><div class="menu"><div class="mi">📅 ${fmt(parse(g.date),{weekday:'long',day:'numeric',month:'long'})}</div><div class="mi">🕒 Treffpunkt ${g.time} Uhr</div><div class="mi">📍 ${esc(g.place)}</div><a class="mi" href="https://www.google.com/maps/search/${encodeURIComponent(g.place+' Karlsruhe')}" target="_blank" rel="noopener">🗺️ Route in Google Maps</a></div><button class="btn primary big" style="margin-top:10px" data-a="closeSheet">Schließen</button>`)},
+  taskNew:el=>taskSheet('',el.dataset.kid),
+  taskEdit:el=>taskSheet(el.dataset.id),
+  dayTog:el=>el.classList.toggle('on'),
+  taskSave:el=>{const t=$('tT').value.trim();if(!t){toast('Bitte eine Aufgabe eintragen');return}
+    const who=($('tW').querySelector('.on')||{}).dataset?.v||'Beide',i=($('tI').querySelector('.on')||{}).dataset?.v||'⭐',date=$('tDt').value;
+    let days=[...$('tD').querySelectorAll('.on')].map(b=>+b.dataset.v);if(!days.length&&!date)days=[0,1,2,3,4,5,6];
+    const id=el.dataset.id||uid(),list=ctasks().filter(x=>x.id!==id);list.push({id,t,who,i,days,date:date||''});put('meta','ctasks',{list},false);closeSheet();toast('Aufgabe gespeichert')},
+  taskDel:el=>{const c=ctasks().find(x=>x.id===el.dataset.id);if(c&&confirm('„'+c.t+'“ löschen?')){put('meta','ctasks',{list:ctasks().filter(x=>x.id!==c.id)},false);closeSheet();toast('Gelöscht')}},
   segPick:el=>{el.parentElement.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));el.classList.add('on')},
   emoPick:el=>{el.parentElement.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));el.classList.add('on')},
   saveEvent:el=>{const title=$('eT').value.trim(),date=$('eD').value;if(!title||!date){toast('Bitte Titel und Datum eintragen');return}
@@ -378,7 +439,7 @@ const A={
   favDel:el=>{const f=favs(),i=+el.dataset.i;if(confirm('„'+f[i]+'“ aus den Favoriten entfernen?'))setFavs(f.filter((_,j)=>j!==i));setTimeout(()=>favSheet(el.dataset.k),50)},
   web:el=>{const q=($('mIn')&&$('mIn').value.trim())||S.rq||'';webSheet(el.dataset.k||key(S.sel),q,null);if(q)webRun(el.dataset.k||key(S.sel),q)},
   webGo:el=>webRun(el.dataset.k,$('wIn').value),
-  webOpen:el=>webOpen(el.dataset.t,el.dataset.k,el.dataset.q),
+  webOpen:el=>webOpen(el.dataset.w,el.dataset.u,el.dataset.k,el.dataset.q),
   webBack:el=>webSheet(el.dataset.k,el.dataset.q,S.wres||null),
   webMic:()=>{const mic=$('sheet').querySelector('.mic');const r=listen(t=>{if($('wIn')){$('wIn').value=t;webRun('',t)}},t=>{if($('wIn'))$('wIn').value=t},()=>mic&&mic.classList.remove('on'));if(r)mic&&mic.classList.add('on')},
   webPlan:()=>{const r=S.wr;if(!r)return;const k=$('rDay').value,o=meal(k);if(o&&o!==r.title&&!confirm('„'+o+'“ durch „'+r.title+'“ ersetzen?'))return;put('meals',k,{t:r.title},false);closeSheet();toast(r.title+' für '+dayLabel(k))},
@@ -411,7 +472,7 @@ const authErr=e=>({'auth/invalid-email':'Bitte eine gültige E-Mail eingeben.','
 
 /* Long-Press für Favoriten */
 let lpT=0,lpFired=false,lpXY=null;
-document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-lp]');if(!b)return;lpFired=false;lpXY=[e.clientX,e.clientY];clearTimeout(lpT);lpT=setTimeout(()=>{lpFired=true;vibe();favMenu(+b.dataset.i,b.dataset.k)},550)});
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-lp]');if(!b)return;lpFired=false;lpXY=[e.clientX,e.clientY];clearTimeout(lpT);lpT=setTimeout(()=>{lpFired=true;vibe();b.dataset.lp==='task'?taskMenu(b.dataset.i):favMenu(+b.dataset.i,b.dataset.k)},550)});
 document.addEventListener('pointermove',e=>{if(lpXY&&Math.hypot(e.clientX-lpXY[0],e.clientY-lpXY[1])>10)clearTimeout(lpT)});
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{clearTimeout(lpT);lpXY=null}));
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});

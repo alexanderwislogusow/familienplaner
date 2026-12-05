@@ -241,3 +241,9 @@ main{flex:1;min-width:0;padding:18px 16px calc(100px + var(--safeb));max-width:1
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
 .sync.off i{background:var(--amber)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.btnrow a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center;justify-content:center}
+
+.addtask{width:100%;margin-top:6px;padding:12px;border-radius:16px;border:2px dashed var(--line);background:transparent;font-weight:800;color:var(--muted)}
+.addtask:active{transform:scale(.98)}
+#tD .chipbtn{min-width:46px;text-align:center}
