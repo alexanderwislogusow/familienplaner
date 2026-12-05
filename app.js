@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.3.2';
+const VERSION='2.3.3';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -324,7 +324,9 @@ async function ckSearch(q){
   return out;
 }
 const isoMin=v=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?/.exec(v||'');return m?((+m[1]||0)*60+(+m[2]||0)):0};
-const ckImg=x=>{const i=Array.isArray(x)?x[0]:x;const v=typeof i==='string'?i:(i&&(i.url||i.contentUrl))||'';return /^https?:\/\//.test(v)?v:''};
+const ckImg=(x,h)=>{const i=Array.isArray(x)?x[0]:x;let v=typeof i==='string'?i:(i&&(i.url||i.contentUrl))||'';
+  if(!/^https?:\/\//.test(v)){const m=/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/i.exec(h||'')||/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i.exec(h||'');v=m?m[1].replace(/&amp;/g,'&'):''}
+  return /^https?:\/\//.test(v)?v:''};
 async function ckGet(u){
   const h=await proxyFetch(u);let rec=null;
   for(const m of h.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)){
@@ -335,7 +337,7 @@ async function ckGet(u){
   walk(rec.recipeInstructions);
   const y=[].concat(rec.recipeYield||[]).map(String).find(v=>/portion|person|stück/i.test(v))||'';
   const mins=isoMin(rec.totalTime);
-  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,img:ckImg(rec.image),src:'Chefkoch'};
+  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,img:ckImg(rec.image,h),src:'Chefkoch'};
 }
 const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
 function webSheet(k,q,res,state){
@@ -364,7 +366,7 @@ async function webOpen(w,u,k,q){
   sheet('<div class="empty">Rezept wird geladen …</div>');
   try{
     const r=u?await ckGet(u):await wbGet(w);S.wr=r;const days=[0,1,2,3,4,5,6].map(j=>key(add(new Date(),j)));k=k||key(S.sel);
-    sheet(`<div class="recipe">${r.img?`<img src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:240px;object-fit:cover;border-radius:20px;margin-bottom:10px" onerror="this.remove()">`:`<span class="re" style="font-size:2.6rem;width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--amber2)">🍽️</span>`}<h2>${esc(r.title)}</h2><div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${r.zeit?`<span class="mt">⏱ ${esc(r.zeit)}</span>`:''}${r.por?`<span class="mt">👥 ${esc(r.por)} Portionen</span>`:''}<span class="mt">🌐 Internet</span></div>
+    sheet(`<div class="recipe">${r.img?`<img src="${esc(r.img)}" data-o="${esc(r.img)}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:240px;object-fit:cover;border-radius:20px;margin-bottom:10px" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://images.weserv.nl/?w=900&url='+encodeURIComponent(this.dataset.o)}else{this.remove()}">`:`<span class="re" style="font-size:2.6rem;width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--amber2)">🍽️</span>`}<h2>${esc(r.title)}</h2><div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${r.zeit?`<span class="mt">⏱ ${esc(r.zeit)}</span>`:''}${r.por?`<span class="mt">👥 ${esc(r.por)} Portionen</span>`:''}<span class="mt">🌐 Internet</span></div>
     <h4>Zutaten</h4>${r.ing.length?`<ul>${r.ing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="hint">Keine Zutatenliste gefunden – siehe Originalseite.</p>'}
     <h4>Zubereitung</h4>${r.steps.length?`<ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="hint">Keine Schritte gefunden – siehe Originalseite.</p>'}
     <p class="hint" style="margin-top:12px">Quelle: <a href="${r.url}" target="_blank" rel="noopener">${r.src||'Wikibooks Kochbuch'}</a>${r.src?'':' (CC BY-SA)'} · Originalseite öffnen für Fotos und Bewertungen</p>
