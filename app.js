@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.3.0';
+const VERSION='2.3.1';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -306,8 +306,9 @@ async function wbGet(title){
   if(!r.ok)throw new Error('http');const j=await r.json();return wbParse(j.parse.title,j.parse.wikitext['*']);
 }
 
-const PROXIES=[u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),u=>'https://corsproxy.io/?url='+encodeURIComponent(u),u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u),u=>'https://thingproxy.freeboard.io/fetch/'+u,u=>'https://api.cors.lol/?url='+encodeURIComponent(u)];
-function oneProxy(p,u){return new Promise((res,rej)=>{const ctl=new AbortController(),to=setTimeout(()=>{ctl.abort();rej(new Error('t'))},14000);fetch(p(u),{signal:ctl.signal}).then(r=>r.ok?r.text():Promise.reject(new Error('s'))).then(t=>{clearTimeout(to);t.length>2000&&!/^\s*\{"data":null/.test(t)?res(t):rej(new Error('x'))}).catch(e=>{clearTimeout(to);rej(e)})})}
+const GAS='https://script.google.com/macros/s/AKfycbxqAhfjbeMmdNUKU1TaFbxJ25kYswUW3Z7CtajLJH-ecm-jlfI8XKg18dWSH2LXt4YM/exec';
+const PROXIES=[u=>GAS+'?url='+encodeURIComponent(u),u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),u=>'https://corsproxy.io/?url='+encodeURIComponent(u),u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u),u=>'https://thingproxy.freeboard.io/fetch/'+u,u=>'https://api.cors.lol/?url='+encodeURIComponent(u)];
+function oneProxy(p,u){return new Promise((res,rej)=>{const ctl=new AbortController(),to=setTimeout(()=>{ctl.abort();rej(new Error('t'))},25000);fetch(p(u),{signal:ctl.signal}).then(r=>r.ok?r.text():Promise.reject(new Error('s'))).then(t=>{clearTimeout(to);t.length>2000&&!/^\s*\{"data":null/.test(t)?res(t):rej(new Error('x'))}).catch(e=>{clearTimeout(to);rej(e)})})}
 async function proxyFetch(u,rounds=3){
   for(let i=0;i<rounds;i++){try{return await Promise.any(PROXIES.map(p=>oneProxy(p,u)))}catch(e){}}
   throw new Error('proxy');
