@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.0.1';
+const VERSION='2.1.0';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -225,6 +225,7 @@ function viewRecipes(){
   const q=S.rq.toLowerCase();const list=RECIPES.filter(r=>(S.rf==='Alle'||r.cat===S.rf)&&(!q||r.name.toLowerCase().includes(q)||r.ing.join(' ').toLowerCase().includes(q)));
   return `<div class="pagehead"><h1>Rezepte</h1><button class="btn amber" data-a="randomRecipe">🎲 Überrasch mich</button></div>
   <input class="search" id="rq" placeholder="🔍 Suchen – Gericht oder Zutat, z. B. „Zucchini“" value="${esc(S.rq)}" autocomplete="off">
+  <button class="btn amber" style="width:100%;margin-bottom:10px" data-a="web">🌐 Im Internet nach „${esc(S.rq)||'einem Gericht'}“ suchen</button>
   <div class="filters">${CATS.map(c=>`<button class="chipbtn ${S.rf===c?'on':''}" data-a="rf" data-c="${c}">${CATI[c]} ${c}</button>`).join('')}</div>
   <div class="rgrid">${list.map((r,i)=>`<button class="rc" data-a="recipe" data-id="${r.id}" style="animation-delay:${Math.min(i,20)*20}ms"><span class="re cat-${r.cat}">${r.icon}</span><b>${esc(r.name)}</b><span class="meta"><span class="mt">⏱ ${r.min} Min.</span><span class="mt cat-${r.cat}">${CATI[r.cat]} ${r.cat}</span></span></button>`).join('')||'<div class="empty">Nichts gefunden.</div>'}</div>`;
 }
@@ -249,7 +250,7 @@ function mealSheet(k){
   sheet(`<h3>🍲 Essen ${esc(dayLabel(k))}</h3>
   <div class="voice" style="box-shadow:none;background:var(--amber2)"><button class="mic" style="background:linear-gradient(135deg,#f0a53a,#d98a1c)" data-a="mealMic" data-k="${k}">🎤</button><input id="mIn" value="${esc(meal(k))}" placeholder="z. B. Spaghetti Bolognese" enterkeyhint="done"></div>
   ${favs().length?`<div class="field"><span>Lieblingsgerichte</span><div class="favs">${favs().map(f=>`<button class="fav" data-a="useFav" data-k="${k}" data-v="${esc(f)}">${mealIcon(f)} ${esc(f)}</button>`).join('')}</div></div>`:''}
-  <div class="btnrow"><button class="btn" data-a="idea" data-k="${k}">💡 Rezeptidee</button>${meal(k)?`<button class="btn danger" data-a="clearMeal" data-k="${k}">Leeren</button>`:''}<button class="btn" data-a="favAddCur">⭐ Merken</button><button class="btn amber" data-a="saveMeal" data-k="${k}">Speichern</button></div>`);
+  <div class="btnrow"><button class="btn" data-a="web" data-k="${k}">🌐 Rezept suchen</button><button class="btn" data-a="idea" data-k="${k}">💡 Rezeptidee</button>${meal(k)?`<button class="btn danger" data-a="clearMeal" data-k="${k}">Leeren</button>`:''}<button class="btn" data-a="favAddCur">⭐ Merken</button><button class="btn amber" data-a="saveMeal" data-k="${k}">Speichern</button></div>`);
 }
 function favSheet(k){
   const f=favs();
@@ -265,6 +266,56 @@ function recipeSheet(id,k){
   <h4>Zubereitung</h4><ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
   <h4>In den Essensplan</h4><label class="field"><select id="rDay">${(days.includes(k)?days:[k,...days]).map(d=>`<option value="${d}" ${d===k?'selected':''}>${esc(dayLabel(d))}${meal(d)?' – '+esc(meal(d)):''}</option>`).join('')}</select></label>
   <div class="btnrow"><button class="btn" data-a="recipeShop" data-id="${r.id}">🛒 Zutaten auf die Liste</button><button class="btn" data-a="favAddName" data-v="${esc(r.name)}">⭐ Merken</button><button class="btn amber" data-a="recipePlan" data-id="${r.id}">Eintragen</button></div></div>`);
+}
+
+/* ---------------- Internet-Rezeptsuche (Wikibooks Kochbuch) ---------------- */
+const WB='https://de.wikibooks.org/w/api.php';
+const wbClean=t=>t.replace(/<ref[^>]*>[\s\S]*?<\/ref>/g,'').replace(/<!--[\s\S]*?-->/g,'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'').replace(/\{\{[^{}]*\}\}/g,'').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/\[https?:\/\/\S+\s+([^\]]+)\]/g,'$1').replace(/'{2,}/g,'').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+function wbParse(title,wt){
+  const box=(wt.match(/\|\s*Portionen\s*=\s*([^\n|]*)/)||[])[1],zeit=(wt.match(/\|\s*Zubereitungszeit\s*=\s*([^\n|]*)/)||[])[1];
+  const sec=n=>{const m=wt.match(new RegExp('==\\s*'+n+'[^=\\n]*==([\\s\\S]*?)(?=\\n==[^=]|$)','i'));return m?m[1]:''};
+  const ing=[];sec('Zutaten').split('\n').forEach(l=>{l=l.trim();if(/^\*/.test(l)){const c=wbClean(l.replace(/^\*+/,''));if(c)ing.push(c)}else if(/^;/.test(l)||/^={3,}/.test(l)){const c=wbClean(l.replace(/^[;=\s]+|=+$/g,''));if(c)ing.push('— '+c+' —')}});
+  let steps=[];sec('Zubereitung').split('\n').forEach(l=>{l=l.trim();if(!l||/^={2,}/.test(l))return;const c=wbClean(l.replace(/^[#*:]+/,''));if(c)steps.push(c)});
+  if(steps.length<2&&steps[0])steps=steps[0].split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).reduce((a,x)=>{if(a.length&&x.length<35)a[a.length-1]+=' '+x;else a.push(x);return a},[]);
+  return {title:title.replace(/^Kochbuch\/\s*/,''),url:'https://de.wikibooks.org/wiki/'+encodeURIComponent(title.replace(/ /g,'_')),por:(box||'').trim(),zeit:(zeit||'').trim(),ing,steps};
+}
+async function wbSearch(q){
+  const r=await fetch(WB+'?action=query&list=search&srsearch='+encodeURIComponent(q+' Kochbuch')+'&srnamespace=0&srlimit=20&format=json&origin=*');
+  if(!r.ok)throw new Error('http');const j=await r.json();
+  return (j.query.search||[]).map(x=>x.title).filter(t=>/^Kochbuch\/\s*\S/.test(t)&&!/Vorlage|Navigation|Projekt|verwaiste|Rezeptsammlung|Alle Rezepte|Kategorie|Kochbuch\/\s*$/i.test(t)).slice(0,8);
+}
+async function wbGet(title){
+  const r=await fetch(WB+'?action=parse&page='+encodeURIComponent(title)+'&prop=wikitext&redirects=1&format=json&origin=*');
+  if(!r.ok)throw new Error('http');const j=await r.json();return wbParse(j.parse.title,j.parse.wikitext['*']);
+}
+const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
+function webSheet(k,q,res,state){
+  q=q||'';
+  sheet(`<h3>🌐 Rezept im Internet suchen</h3>
+  <div class="voice" style="box-shadow:none;background:var(--amber2)"><button class="mic" style="background:linear-gradient(135deg,#f0a53a,#d98a1c)" data-a="webMic">🎤</button><input id="wIn" value="${esc(q)}" placeholder="Gericht, z. B. Gulasch" enterkeyhint="search" autocomplete="off"></div>
+  <div class="btnrow" style="margin-top:10px"><button class="btn amber big" data-a="webGo" data-k="${k||''}">🔎 Suchen</button></div>
+  ${state==='load'?'<div class="empty">Suche läuft …</div>':''}
+  ${state==='err'?'<div class="empty">Keine Verbindung. Bitte Internet prüfen.</div>':''}
+  ${res&&!res.length&&!state?`<div class="empty">Dazu gibt es im Kochbuch nichts. Versuch ein einfacheres Wort oder suche direkt bei:</div>${extLinks(q)}`:''}
+  ${res&&res.length?`<div class="menu" style="margin-top:12px">${res.map(t=>`<button class="mi" data-a="webOpen" data-t="${esc(t)}" data-k="${k||''}" data-q="${esc(q)}">🍽️ ${esc(t.replace(/^Kochbuch\/\s*/,''))}</button>`).join('')}</div>${extLinks(q)}`:''}
+  <p class="hint" style="margin-top:12px">Quelle: Wikibooks Kochbuch (frei lizenziert)</p>`);
+  if(!res&&!state)setTimeout(()=>$('wIn')&&$('wIn').focus(),250);
+}
+async function webRun(k,q){
+  q=q.trim();if(!q)return;k=k||S.wk||key(S.sel);S.wk=k;S.wq=q;webSheet(k,q,null,'load');
+  try{const res=await wbSearch(q);S.wres=res;webSheet(k,q,res)}catch(e){webSheet(k,q,null,'err')}
+}
+async function webOpen(t,k,q){
+  sheet('<div class="empty">Rezept wird geladen …</div>');
+  try{
+    const r=await wbGet(t);S.wr=r;const days=[0,1,2,3,4,5,6].map(j=>key(add(new Date(),j)));k=k||key(S.sel);
+    sheet(`<div class="recipe"><span class="re" style="font-size:2.6rem;width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--amber2)">🍽️</span><h2>${esc(r.title)}</h2><div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${r.zeit?`<span class="mt">⏱ ${esc(r.zeit)}</span>`:''}${r.por?`<span class="mt">👥 ${esc(r.por)} Portionen</span>`:''}<span class="mt">🌐 Internet</span></div>
+    <h4>Zutaten</h4>${r.ing.length?`<ul>${r.ing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="hint">Keine Zutatenliste gefunden – siehe Originalseite.</p>'}
+    <h4>Zubereitung</h4>${r.steps.length?`<ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="hint">Keine Schritte gefunden – siehe Originalseite.</p>'}
+    <p class="hint" style="margin-top:12px">Quelle: <a href="${r.url}" target="_blank" rel="noopener">Wikibooks Kochbuch</a> (CC BY-SA)</p>
+    <h4>In den Essensplan</h4><label class="field"><select id="rDay">${(days.includes(k)?days:[k,...days]).map(d=>`<option value="${d}" ${d===k?'selected':''}>${esc(dayLabel(d))}${meal(d)?' – '+esc(meal(d)):''}</option>`).join('')}</select></label>
+    <div class="btnrow"><button class="btn" data-a="webShop">🛒 Zutaten auf die Liste</button><button class="btn" data-a="favAddName" data-v="${esc(r.title)}">⭐ Merken</button><button class="btn" data-a="webBack" data-k="${k}" data-q="${esc(q||S.wq||'')}">‹ Zurück</button><button class="btn amber" data-a="webPlan">Eintragen</button></div></div>`);
+  }catch(e){sheet('<div class="empty">Das Rezept konnte nicht geladen werden.</div><div class="btnrow"><button class="btn" data-a="webBack" data-k="'+(k||'')+'" data-q="'+esc(q||'')+'">‹ Zurück</button></div>')}
 }
 function ideaSheet(k,cat){
   cat=cat||S.ideaCat||'Alle';S.ideaCat=cat;const pool=RECIPES.filter(r=>cat==='Alle'||r.cat===cat);
@@ -325,6 +376,13 @@ const A={
   favAddName:el=>{const v=el.dataset.v;if(!favs().includes(v))setFavs([...favs(),v]);toast('⭐ Gemerkt')},
   favRename:el=>{const f=favs(),i=+el.dataset.i;const n=prompt('Neuer Name:',f[i]);if(n&&n.trim()){f[i]=n.trim();setFavs([...f])}setTimeout(()=>favSheet(el.dataset.k),50)},
   favDel:el=>{const f=favs(),i=+el.dataset.i;if(confirm('„'+f[i]+'“ aus den Favoriten entfernen?'))setFavs(f.filter((_,j)=>j!==i));setTimeout(()=>favSheet(el.dataset.k),50)},
+  web:el=>{const q=($('mIn')&&$('mIn').value.trim())||S.rq||'';webSheet(el.dataset.k||key(S.sel),q,null);if(q)webRun(el.dataset.k||key(S.sel),q)},
+  webGo:el=>webRun(el.dataset.k,$('wIn').value),
+  webOpen:el=>webOpen(el.dataset.t,el.dataset.k,el.dataset.q),
+  webBack:el=>webSheet(el.dataset.k,el.dataset.q,S.wres||null),
+  webMic:()=>{const mic=$('sheet').querySelector('.mic');const r=listen(t=>{if($('wIn')){$('wIn').value=t;webRun('',t)}},t=>{if($('wIn'))$('wIn').value=t},()=>mic&&mic.classList.remove('on'));if(r)mic&&mic.classList.add('on')},
+  webPlan:()=>{const r=S.wr;if(!r)return;const k=$('rDay').value,o=meal(k);if(o&&o!==r.title&&!confirm('„'+o+'“ durch „'+r.title+'“ ersetzen?'))return;put('meals',k,{t:r.title},false);closeSheet();toast(r.title+' für '+dayLabel(k))},
+  webShop:()=>{const r=S.wr;if(!r)return;const skip=/salz|pfeffer|öl\b|wasser|zucker\b|muskat/i;const items=r.ing.filter(x=>!/^—/.test(x)&&(!skip.test(x)||x.length>22));const n=addShop(items.join(';'));toast(n+' Zutaten auf der Liste')},
   idea:el=>ideaSheet(el.dataset.k),
   ideaCat:el=>ideaSheet(el.dataset.k,el.dataset.c),
   weekMeals:()=>weekMealsSheet(),
@@ -359,6 +417,7 @@ document.addEventListener('pointermove',e=>{if(lpXY&&Math.hypot(e.clientX-lpXY[0
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});
 
 document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;if(lpFired&&a.dataset.lp){lpFired=false;e.preventDefault();return}const f=A[a.dataset.a];if(f){e.preventDefault();f(a)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='wIn'){e.preventDefault();webRun('',e.target.value)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='rq'){S.rq=t.value;render()}if(t.dataset.meal){clearTimeout(t._t);t._t=setTimeout(()=>{const v=t.value.trim();v?put('meals',t.dataset.meal,{t:v},false):del('meals',t.dataset.meal)},500)}});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.target.id;if(id==='shopIn')A.shopAdd();else if(id==='lPw')A.login();else if(id==='mIn'){const b=$('sheet').querySelector('[data-a=saveMeal]');b&&A.saveMeal(b)}else if(id==='favIn'){const b=$('sheet').querySelector('[data-a=favAdd]');b&&A.favAdd(b)}});
 
