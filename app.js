@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.3.4';
+const VERSION='2.3.5';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -324,16 +324,24 @@ async function ckSearch(q){
   return out;
 }
 const isoMin=v=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?/.exec(v||'');return m?((+m[1]||0)*60+(+m[2]||0)):0};
+const ckKey=u=>{const m=/\/bilder\/(\d+)\//.exec(u);return m?m[1]:u.split('?')[0]};
 const ckImgs=(x,h)=>{const out=[];const a=v=>{v=typeof v==='string'?v:(v&&(v.url||v.contentUrl))||'';if(/^https?:\/\//.test(v))out.push(v.replace(/&amp;/g,'&'))};
   [].concat(x||[]).forEach(a);
   for(const m of (h||'').matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/gi))a(m[1]);
   for(const m of (h||'').matchAll(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/gi))a(m[1]);
-  const seen=new Set();return out.filter(u=>{const m=/\/bilder\/(\d+)\//.exec(u),k=m?m[1]:u.split('?')[0];if(seen.has(k))return false;seen.add(k);return true}).slice(0,8)};
+  return out};
+const ckUniq=l=>{const seen=new Set();return l.filter(u=>{const k=ckKey(u);if(seen.has(k))return false;seen.add(k);return true}).slice(0,12)};
+function oneJson(p,u){return new Promise((res,rej)=>{const ctl=new AbortController(),to=setTimeout(()=>{ctl.abort();rej(new Error('t'))},12000);fetch(p(u),{signal:ctl.signal}).then(r=>r.ok?r.text():Promise.reject(new Error('s'))).then(t=>{clearTimeout(to);const j=JSON.parse(t);j&&j.results?res(j):rej(new Error('x'))}).catch(e=>{clearTimeout(to);rej(e)})})}
+async function ckAlbum(u){
+  const id=(/\/rezepte\/(\d+)\//.exec(u)||[])[1];if(!id)return [];
+  try{const j=await Promise.any(PROXIES.map(p=>oneJson(p,'https://api.chefkoch.de/v2/recipes/'+id+'/images?limit=12&offset=0')));
+    return (j.results||[]).map(x=>(x.urlTemplate||'').replace(/<format>|%3Cformat%3E/gi,'crop-960x540')).filter(v=>/^https?:\/\//.test(v))}catch(e){return []}
+}
 const ckGal=l=>{if(!l||!l.length)return '';
   const im=l.map(u=>`<img src="${esc(u)}" data-o="${esc(u)}" alt="" referrerpolicy="no-referrer" style="flex:0 0 100%;width:100%;height:240px;object-fit:cover;scroll-snap-align:center;border-radius:20px" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://images.weserv.nl/?w=900&url='+encodeURIComponent(this.dataset.o)}else{this.remove()}">`).join('');
   return `<div style="position:relative;margin-bottom:10px"><div class="gal" style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:20px">${im}</div>${l.length>1?`<span class="galn" style="position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-weight:800;font-size:.8rem;padding:3px 10px;border-radius:99px">1 / ${l.length} · wischen ↔</span>`:''}</div>`};
 async function ckGet(u){
-  const h=await proxyFetch(u);let rec=null;
+  const [h,album]=await Promise.all([proxyFetch(u),ckAlbum(u)]);let rec=null;
   for(const m of h.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)){
     try{const d=JSON.parse(m[1]);const L=Array.isArray(d)?d:(d['@graph']||[d]);const f=L.find(x=>x&&(x['@type']==='Recipe'||(Array.isArray(x['@type'])&&x['@type'].includes('Recipe'))));if(f){rec=f;break}}catch(e){}
   }
@@ -342,7 +350,7 @@ async function ckGet(u){
   walk(rec.recipeInstructions);
   const y=[].concat(rec.recipeYield||[]).map(String).find(v=>/portion|person|stück/i.test(v))||'';
   const mins=isoMin(rec.totalTime);
-  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckImgs(rec.image,h),src:'Chefkoch'};
+  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckUniq([...album,...ckImgs(rec.image,h)]),src:'Chefkoch'};
 }
 const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
 function webSheet(k,q,res,state){
