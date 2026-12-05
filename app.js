@@ -3,8 +3,8 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.0.0';
-const firebaseConfig={apiKey:'AIzaSyAOM2mMPa3gqVrpJaRMBz0WU0BqsWARF4s',authDomain:'baustellen-5f0ff.firebaseapp.com',projectId:'baustellen-5f0ff',storageBucket:'baustellen-5f0ff.firebasestorage.app',messagingSenderId:'990117606779',appId:'1:990117606779:web:cd4ac7b4162e246d26b9de'};
+const VERSION='2.0.1';
+const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
 const db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
