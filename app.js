@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.3.3';
+const VERSION='2.3.4';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -324,9 +324,14 @@ async function ckSearch(q){
   return out;
 }
 const isoMin=v=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?/.exec(v||'');return m?((+m[1]||0)*60+(+m[2]||0)):0};
-const ckImg=(x,h)=>{const i=Array.isArray(x)?x[0]:x;let v=typeof i==='string'?i:(i&&(i.url||i.contentUrl))||'';
-  if(!/^https?:\/\//.test(v)){const m=/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/i.exec(h||'')||/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i.exec(h||'');v=m?m[1].replace(/&amp;/g,'&'):''}
-  return /^https?:\/\//.test(v)?v:''};
+const ckImgs=(x,h)=>{const out=[];const a=v=>{v=typeof v==='string'?v:(v&&(v.url||v.contentUrl))||'';if(/^https?:\/\//.test(v))out.push(v.replace(/&amp;/g,'&'))};
+  [].concat(x||[]).forEach(a);
+  for(const m of (h||'').matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/gi))a(m[1]);
+  for(const m of (h||'').matchAll(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/gi))a(m[1]);
+  const seen=new Set();return out.filter(u=>{const m=/\/bilder\/(\d+)\//.exec(u),k=m?m[1]:u.split('?')[0];if(seen.has(k))return false;seen.add(k);return true}).slice(0,8)};
+const ckGal=l=>{if(!l||!l.length)return '';
+  const im=l.map(u=>`<img src="${esc(u)}" data-o="${esc(u)}" alt="" referrerpolicy="no-referrer" style="flex:0 0 100%;width:100%;height:240px;object-fit:cover;scroll-snap-align:center;border-radius:20px" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://images.weserv.nl/?w=900&url='+encodeURIComponent(this.dataset.o)}else{this.remove()}">`).join('');
+  return `<div style="position:relative;margin-bottom:10px"><div class="gal" style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:20px">${im}</div>${l.length>1?`<span class="galn" style="position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-weight:800;font-size:.8rem;padding:3px 10px;border-radius:99px">1 / ${l.length} · wischen ↔</span>`:''}</div>`};
 async function ckGet(u){
   const h=await proxyFetch(u);let rec=null;
   for(const m of h.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)){
@@ -337,7 +342,7 @@ async function ckGet(u){
   walk(rec.recipeInstructions);
   const y=[].concat(rec.recipeYield||[]).map(String).find(v=>/portion|person|stück/i.test(v))||'';
   const mins=isoMin(rec.totalTime);
-  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,img:ckImg(rec.image,h),src:'Chefkoch'};
+  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckImgs(rec.image,h),src:'Chefkoch'};
 }
 const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
 function webSheet(k,q,res,state){
@@ -366,7 +371,7 @@ async function webOpen(w,u,k,q){
   sheet('<div class="empty">Rezept wird geladen …</div>');
   try{
     const r=u?await ckGet(u):await wbGet(w);S.wr=r;const days=[0,1,2,3,4,5,6].map(j=>key(add(new Date(),j)));k=k||key(S.sel);
-    sheet(`<div class="recipe">${r.img?`<img src="${esc(r.img)}" data-o="${esc(r.img)}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:240px;object-fit:cover;border-radius:20px;margin-bottom:10px" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://images.weserv.nl/?w=900&url='+encodeURIComponent(this.dataset.o)}else{this.remove()}">`:`<span class="re" style="font-size:2.6rem;width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--amber2)">🍽️</span>`}<h2>${esc(r.title)}</h2><div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${r.zeit?`<span class="mt">⏱ ${esc(r.zeit)}</span>`:''}${r.por?`<span class="mt">👥 ${esc(r.por)} Portionen</span>`:''}<span class="mt">🌐 Internet</span></div>
+    sheet(`<div class="recipe">${ckGal(r.imgs)||`<span class="re" style="font-size:2.6rem;width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--amber2)">🍽️</span>`}<h2>${esc(r.title)}</h2><div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${r.zeit?`<span class="mt">⏱ ${esc(r.zeit)}</span>`:''}${r.por?`<span class="mt">👥 ${esc(r.por)} Portionen</span>`:''}<span class="mt">🌐 Internet</span></div>
     <h4>Zutaten</h4>${r.ing.length?`<ul>${r.ing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="hint">Keine Zutatenliste gefunden – siehe Originalseite.</p>'}
     <h4>Zubereitung</h4>${r.steps.length?`<ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="hint">Keine Schritte gefunden – siehe Originalseite.</p>'}
     <p class="hint" style="margin-top:12px">Quelle: <a href="${r.url}" target="_blank" rel="noopener">${r.src||'Wikibooks Kochbuch'}</a>${r.src?'':' (CC BY-SA)'} · Originalseite öffnen für Fotos und Bewertungen</p>
@@ -497,3 +502,5 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 S.weather=ls.get('weather',null);loadWeather();applyWake();
 onAuthStateChanged(auth,u=>{if(u){ls.set('mode','cloud');startCloud(u.uid)}else if(ls.get('mode','')==='local'){startLocal()}else{S.unsubs.forEach(f=>f());S.unsubs=[];S.mode=null;$('app').classList.add('hidden');$('login').classList.remove('hidden')}});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+document.addEventListener('scroll',e=>{const g=e.target;if(!g||!g.classList||!g.classList.contains('gal'))return;const n=Math.min(g.children.length,Math.round(g.scrollLeft/(g.clientWidth+8))+1),c=g.parentElement.querySelector('.galn');if(c)c.textContent=n+' / '+g.children.length+' · wischen ↔'},true);
