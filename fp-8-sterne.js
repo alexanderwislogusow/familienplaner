@@ -1,5 +1,5 @@
 /* ---------------- Sterne-Konto & Belohnungen ---------------- */
-const RSTART='2026-12-06';
+const RSTART='2026-12-07';
 const R=()=>S.data.meta.rewards||{};
 const rStart=()=>R().start||RSTART;
 const rTiers=()=>[...(R().tiers||[])].sort((a,b)=>a.n-b.n);
