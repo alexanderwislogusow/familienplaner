@@ -6,7 +6,24 @@ const rTiers=()=>[...(R().tiers||[])].sort((a,b)=>a.n-b.n);
 const rLog=()=>R().log||[];
 const rSave=o=>put('meta','rewards',{...R(),...o},false);
 const MI='display:flex;align-items:center;gap:8px;width:100%';
-function dayNet(k,kid){const ts=tasksFor(parse(k),kid),d=ts.filter(t=>isDone(k,kid,t.id)).length;return {d,m:ts.length-d}}
+
+/* Aufgaben-Einstellungen: Sterne/Minus je Aufgabe, entfernte Aufgaben */
+const TC=()=>S.data.meta.tcfg||{};
+const tcSave=o=>put('meta','tcfg',{...TC(),...o},false);
+const pts=id=>{const x=(TC().pts||{})[id]||{};return {p:x.p??1,m:x.m??1}};
+const isHidden=(id,kid)=>!!(TC().hide||{})[id+'-'+kid];
+function tfx(ts,kid){return ts.filter(t=>!isHidden(t.id,kid))}
+function taskName(id){
+  if(id.startsWith('c_')){const c=ctasks().find(x=>x.id===id.slice(2));return c?{t:c.t,i:c.i||'⭐'}:{t:'Aufgabe',i:'⭐'}}
+  for(let j=0;j<7;j++){const x=plan(add(monday(new Date()),j)).tasks.find(t=>t.id===id);if(x)return {t:x.t+(x.sub&&!/dran/.test(x.sub)?' ('+x.sub+')':''),i:x.i}}
+  return {t:id,i:'⭐'};
+}
+
+function dayNet(k,kid){
+  let d=0,m=0;
+  tasksFor(parse(k),kid).forEach(t=>{const q=pts(t.id);if(isDone(k,kid,t.id))d+=q.p;else m+=q.m});
+  return {d,m};
+}
 function balance(kid){
   const today=key(new Date());let bal=0;
   for(let k=rStart();k<today;k=key(add(parse(k),1))){const x=dayNet(k,kid);bal=Math.max(0,bal+x.d-x.m)}
@@ -28,11 +45,12 @@ function decorate(){
     const h=sec.querySelector('h3'),head=sec.querySelector('.kid-head');if(!h||!head)return;
     const kid=h.textContent.trim(),b=bals[kid]=balance(kid),tiers=rTiers();
     const st=sec.querySelector('.stars');if(st)st.textContent='⭐ '+b+(b===1?' Stern':' Sterne');
+    sec.querySelectorAll('.task').forEach(el=>{const q=pts(el.dataset.id),tw=el.querySelector('.tw');if(tw&&(q.p!==1||q.m!==1))tw.insertAdjacentHTML('beforeend',`<small>⭐ +${q.p} · −${q.m}</small>`)});
     const nxt=tiers.find(t=>t.n>b),can=tiers.filter(t=>t.n<=b).pop();
-    const open=tasksFor(parse(today),kid).filter(t=>!isDone(today,kid,t.id)).length;
+    const risk=tasksFor(parse(today),kid).filter(t=>!isDone(today,kid,t.id)).reduce((s,t)=>s+pts(t.id).m,0);
     let info=nxt?`Nächste Belohnung: ${esc(nxt.i||'🎁')} ${esc(nxt.t)} · noch ${nxt.n-b} ⭐`:(tiers.length?'Alle Belohnungen erreicht 🎉':'Noch keine Belohnungen festgelegt');
     if(can)info=`🎁 Einlösbar: ${esc(can.i||'🎁')} ${esc(can.t)}<br>`+info;
-    const html=`<div style="margin:4px 0 10px"><div style="font-weight:800;font-size:.85rem;margin-bottom:6px">${info}</div>${nxt?rBar(b/nxt.n*100):''}${open&&today>=rStart()?`<div style="font-size:.75rem;opacity:.7;margin-top:6px">Heute noch offen: ${open} · unerledigt kostet am Abend je 1 ⭐</div>`:''}<button class="btn sm" style="margin-top:8px" data-a="rewards" data-kid="${kid}">🏆 Belohnungen</button></div>`;
+    const html=`<div style="margin:4px 0 10px"><div style="font-weight:800;font-size:.85rem;margin-bottom:6px">${info}</div>${nxt?rBar(b/nxt.n*100):''}${risk&&today>=rStart()?`<div style="font-size:.75rem;opacity:.7;margin-top:6px">Heute noch offen · bleibt es so, gibt es am Abend −${risk} ⭐</div>`:''}<button class="btn sm" style="margin-top:8px" data-a="rewards" data-kid="${kid}">🏆 Belohnungen</button></div>`;
     head.insertAdjacentHTML('afterend',html);
   });
   const g=R().goal,w=document.querySelector('#main .kidswrap');
@@ -52,12 +70,16 @@ function rewardsSheet(kid){
   <div class="btnrow" style="margin-top:10px"><button class="btn soft" data-a="rwManage">⚙️ Verwalten (Mama/Papa)</button><button class="btn primary" data-a="closeSheet">Schließen</button></div>`);
 }
 function manageSheet(){
-  const g=R().goal;
+  const g=R().goal,nh=Object.values(TC().hide||{}).filter(Boolean).length;
   sheet(`<h3>⚙️ Belohnungen verwalten</h3>
-  <p class="hint" style="margin-bottom:10px">Zählung seit ${fmt(parse(rStart()),{day:'numeric',month:'long',year:'numeric'})}. Ein ⭐ pro erledigter Aufgabe, −1 ⭐ pro unerledigter Aufgabe am Tagesende (nie unter 0).</p>
+  <p class="hint" style="margin-bottom:10px">Zählung seit ${fmt(parse(rStart()),{day:'numeric',month:'long',year:'numeric'})}. Standard: ein ⭐ pro erledigter Aufgabe, −1 ⭐ pro unerledigter Aufgabe am Tagesende (nie unter 0). Pro Aufgabe änderbar: Aufgabe lange drücken.</p>
   <div class="menu">${rTiers().map(t=>`<button class="mi" style="${MI}" data-a="rwEdit" data-id="${t.id}"><span>${esc(t.i||'🎁')} ${esc(t.t)}</span><b style="margin-left:auto">⭐ ${t.n}</b></button>`).join('')}<button class="mi" style="${MI}" data-a="rwEdit" data-id="">＋ Neue Belohnung</button></div>
-  <div class="menu" style="margin-top:10px"><button class="mi" style="${MI}" data-a="rwGoal">${g?`<span>${esc(g.i||'🏆')} Gemeinsames Ziel: ${esc(g.t)}</span><b style="margin-left:auto">⭐ ${g.n}</b>`:'🏆 Gemeinsames Ziel festlegen'}</button><button class="mi" style="${MI}" data-a="rwPin">🔒 ${R().pin?'PIN ändern oder entfernen':'PIN festlegen (optional)'}</button></div>
+  <div class="menu" style="margin-top:10px"><button class="mi" style="${MI}" data-a="rwGoal">${g?`<span>${esc(g.i||'🏆')} Gemeinsames Ziel: ${esc(g.t)}</span><b style="margin-left:auto">⭐ ${g.n}</b>`:'🏆 Gemeinsames Ziel festlegen'}</button>${nh?`<button class="mi" style="${MI}" data-a="rwHidden">↩️ Entfernte Aufgaben (${nh})</button>`:''}<button class="mi" style="${MI}" data-a="rwPin">🔒 ${R().pin?'PIN ändern oder entfernen':'PIN festlegen (optional)'}</button></div>
   <button class="btn primary big" style="margin-top:10px" data-a="closeSheet">Fertig</button>`);
+}
+function hiddenSheet(){
+  const hs=Object.keys(TC().hide||{}).filter(k=>TC().hide[k]);
+  sheet(`<h3>↩️ Entfernte Aufgaben</h3>${hs.length?`<div class="menu">${hs.map(k=>{const i=k.lastIndexOf('-'),id=k.slice(0,i),kid=k.slice(i+1),n=taskName(id);return `<button class="mi" style="${MI}" data-a="tkRestore" data-key="${esc(k)}"><span>${n.i} ${esc(n.t)} · ${esc(kid)}</span><b style="margin-left:auto">Zurückholen</b></button>`}).join('')}</div>`:'<div class="empty">Keine entfernten Aufgaben.</div>'}<button class="btn primary big" style="margin-top:10px" data-a="rwBack">Zurück</button>`);
 }
 function rwForm(kind,id){
   const t=kind==='goal'?(R().goal||{}):(rTiers().find(x=>x.id===id)||{});
@@ -67,11 +89,31 @@ function rwForm(kind,id){
   <div class="btnrow" style="margin-top:8px">${(id||(kind==='goal'&&t.t))?`<button class="btn danger" data-a="rwDel" data-kind="${kind}" data-id="${id||''}">Löschen</button>`:''}<button class="btn ghost" data-a="rwBack">Abbrechen</button><button class="btn vio" data-a="rwSave" data-kind="${kind}" data-id="${id||''}">Speichern</button></div>`);
 }
 
+taskMenu=function(a){
+  const [id,kid]=String(a).split('|'),tid=kid?id:'c_'+id,cid=tid.startsWith('c_')?tid.slice(2):'';
+  if(cid&&!ctasks().find(x=>x.id===cid))return;
+  const n=taskName(tid),q=pts(tid);
+  sheet(`<h3>${n.i} ${esc(n.t)}</h3><p class="hint" style="margin-bottom:10px">Erledigt: +${q.p} ⭐ · Nicht erledigt: −${q.m} ⭐</p>
+  <div class="menu">${cid?`<button class="mi" data-a="taskEdit" data-id="${cid}">✏️ Ändern</button>`:''}<button class="mi" data-a="tkPts" data-id="${tid}">⭐ Sterne und Minus einstellen</button><button class="mi" data-a="tkDel" data-id="${tid}" data-kid="${kid||''}" style="color:var(--red)">🗑️ Entfernen</button><button class="mi" data-a="closeSheet">Abbrechen</button></div>`);
+};
+
 Object.assign(A,{
   tick:el=>{const {kid,id,k}=el.dataset;
     if(k!==key(new Date())){toast('Aufgaben kann man nur am heutigen Tag abhaken 🔒');return}
     const was=isDone(k,kid,id);vibe();put('done',k,{[id+'-'+kid]:!was});
     if(!was){const ts=tasksFor(parse(k),kid);if(ts.every(t=>t.id===id||isDone(k,kid,t.id))){confetti();toast('Super, '+kid+'! Alles erledigt 🎉')}}},
+  tkPts:el=>{const id=el.dataset.id;if(!parentOk('Sterne für diese Aufgabe ändern'))return;const n=taskName(id),q=pts(id);
+    sheet(`<h3>⭐ ${n.i} ${esc(n.t)}</h3><div class="two"><label class="field"><span>⭐ bei Erledigt</span><input id="pP" type="number" min="0" inputmode="numeric" value="${q.p}"></label><label class="field"><span>− ⭐ wenn nicht erledigt</span><input id="pM" type="number" min="0" inputmode="numeric" value="${q.m}"></label></div>
+    <p class="hint">Gilt für diese Aufgabe bei beiden Kindern. Standard ist +1 und −1.</p>
+    <div class="btnrow" style="margin-top:8px"><button class="btn ghost" data-a="closeSheet">Abbrechen</button><button class="btn vio" data-a="tkPtsSave" data-id="${id}">Speichern</button></div>`)},
+  tkPtsSave:el=>{const p=Math.max(0,Math.round(+$('pP').value)),m=Math.max(0,Math.round(+$('pM').value));
+    tcSave({pts:{...(TC().pts||{}),[el.dataset.id]:{p:isNaN(p)?1:p,m:isNaN(m)?1:m}}});closeSheet();toast('Gespeichert')},
+  tkDel:el=>{const id=el.dataset.id,kid=el.dataset.kid,n=taskName(id);
+    if(!parentOk('„'+n.t+'“ entfernen'))return;
+    if(id.startsWith('c_')){put('meta','ctasks',{list:ctasks().filter(x=>x.id!==id.slice(2))},false);closeSheet();toast('Aufgabe gelöscht');return}
+    tcSave({hide:{...(TC().hide||{}),[id+'-'+kid]:true}});closeSheet();toast('Entfernt für '+kid+' – wiederholbar unter 🏆 Verwalten')},
+  tkRestore:el=>{tcSave({hide:{...(TC().hide||{}),[el.dataset.key]:false}});toast('Zurückgeholt');setTimeout(hiddenSheet,300)},
+  rwHidden:()=>hiddenSheet(),
   rewards:el=>rewardsSheet(el.dataset.kid),
   rwRedeem:el=>{const kid=el.dataset.kid,t=rTiers().find(x=>x.id===el.dataset.id);if(!t)return;
     if(balance(kid)<t.n){toast('Noch nicht genug Sterne – es fehlen '+(t.n-balance(kid))+' ⭐');return}
