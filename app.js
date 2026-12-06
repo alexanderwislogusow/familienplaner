@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.5.0';
+const VERSION='2.5.1';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -233,8 +233,10 @@ function viewRecipes(){
 }
 
 /* ---------------- Sheets ---------------- */
-function sheet(html){$('sheet').innerHTML='<div class="grab"></div>'+html;$('sheet').classList.remove('hidden');$('scrim').classList.remove('hidden');$('sheet').scrollTop=0}
-function closeSheet(){$('sheet').classList.add('hidden');$('scrim').classList.add('hidden');$('sheet').innerHTML='';if(rec){try{rec.stop()}catch{}}}
+let shHist=false,ignorePop=0;
+function sheet(html){if($('sheet').classList.contains('hidden')&&!shHist){history.pushState({fpSheet:1},'');shHist=true}$('sheet').innerHTML='<div class="grab"></div>'+html;$('sheet').classList.remove('hidden');$('scrim').classList.remove('hidden');$('sheet').scrollTop=0}
+function closeSheet(){closeSheet0();if(shHist){shHist=false;ignorePop++;history.back()}}
+function closeSheet0(){$('sheet').classList.add('hidden');$('scrim').classList.add('hidden');$('sheet').innerHTML='';if(rec){try{rec.stop()}catch{}}}
 const dayLabel=k=>{const d=parse(k),t=key(new Date());return k===t?'heute':k===key(add(new Date(),1))?'morgen':fmt(d,{weekday:'long',day:'numeric',month:'long'})};
 const EMOS=['📌','🩺','🦷','🎂','🏫','⚽','🤾','🏊','🎵','🚗','✈️','🛍️','👪','🎉','💉','📞'];
 function eventSheet(e={}){
@@ -330,6 +332,10 @@ const ckImgs=(x,h)=>{const out=[];const a=v=>{v=typeof v==='string'?v:(v&&(v.url
   for(const m of (h||'').matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/gi))a(m[1]);
   for(const m of (h||'').matchAll(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/gi))a(m[1]);
   return out};
+const ckHtmlImgs=(h,u)=>{const id=(/\/rezepte\/(\d+)\//.exec(u)||[])[1];if(!id)return [];
+  const t=(h||'').replace(/\\\//g,'/').replace(/&amp;/g,'&');
+  const re=new RegExp('https?://[a-z0-9.-]*chefkoch[a-z0-9.-]*/rezepte/'+id+'/bilder/(\\d+)/[a-z0-9_-]+/[^"\'\\s\\\\)<>,]+','gi');
+  const out=[];for(const m of t.matchAll(re))out.push(m[0].replace(/\/bilder\/(\d+)\/[a-z0-9_-]+\//i,'/bilder/$1/crop-960x540/'));return out};
 const ckUniq=l=>{const seen=new Set();return l.filter(u=>{const k=ckKey(u);if(seen.has(k))return false;seen.add(k);return true}).slice(0,12)};
 function oneJson(p,u){return new Promise((res,rej)=>{const ctl=new AbortController(),to=setTimeout(()=>{ctl.abort();rej(new Error('t'))},12000);fetch(p(u),{signal:ctl.signal}).then(r=>r.ok?r.text():Promise.reject(new Error('s'))).then(t=>{clearTimeout(to);const j=JSON.parse(t);j&&j.results?res(j):rej(new Error('x'))}).catch(e=>{clearTimeout(to);rej(e)})})}
 async function ckAlbum(u){
@@ -350,7 +356,7 @@ async function ckGet(u){
   walk(rec.recipeInstructions);
   const y=[].concat(rec.recipeYield||[]).map(String).find(v=>/portion|person|stück/i.test(v))||'';
   const mins=isoMin(rec.totalTime);
-  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckUniq([...album,...ckImgs(rec.image,h)]),src:'Chefkoch'};
+  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckUniq([...album,...ckHtmlImgs(h,u),...ckImgs(rec.image,h)]),src:'Chefkoch'};
 }
 const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
 function webSheet(k,q,res,state){
@@ -513,6 +519,8 @@ onAuthStateChanged(auth,u=>{if(u){ls.set('mode','cloud');startCloud(u.uid)}else 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 document.addEventListener('scroll',e=>{const g=e.target;if(!g||!g.classList||!g.classList.contains('gal'))return;const n=Math.min(g.children.length,Math.round(g.scrollLeft/(g.clientWidth+8))+1),c=g.parentElement.querySelector('.galn');if(c)c.textContent=n+' / '+g.children.length+' · wischen ↔'},true);
+
+window.addEventListener('popstate',()=>{if(ignorePop>0){ignorePop--;return}if(shHist){shHist=false;closeSheet0()}});
 
 /* ---------------- Benachrichtigung: manuell, Push über FCM ---------------- */
 const VAPID='BFsZJGOGodNQiqOcx_2PjWQbgN5VGIZHFKhPC28DYVcmoi6jrry0mreMsU705yHQTEVyhpdsg1byf1Z1u6T8CPY';
