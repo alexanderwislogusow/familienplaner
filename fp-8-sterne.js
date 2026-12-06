@@ -47,10 +47,11 @@ function decorate(){
     const st=sec.querySelector('.stars');if(st)st.textContent='⭐ '+b+(b===1?' Stern':' Sterne');
     sec.querySelectorAll('.task').forEach(el=>{const q=pts(el.dataset.id),tw=el.querySelector('.tw');if(tw&&(q.p!==1||q.m!==1))tw.insertAdjacentHTML('beforeend',`<small>⭐ +${q.p} · −${q.m}</small>`)});
     const nxt=tiers.find(t=>t.n>b),can=tiers.filter(t=>t.n<=b).pop();
-    const risk=tasksFor(parse(today),kid).filter(t=>!isDone(today,kid,t.id)).reduce((s,t)=>s+pts(t.id).m,0);
+    const tk=tasksFor(parse(today),kid),pl=tk.reduce((s,t)=>s+pts(t.id).p,0),mi=tk.reduce((s,t)=>s+pts(t.id).m,0),got=tk.filter(t=>isDone(today,kid,t.id)).reduce((s,t)=>s+pts(t.id).p,0),risk=tk.filter(t=>!isDone(today,kid,t.id)).reduce((s,t)=>s+pts(t.id).m,0);
+    const dl=today>=rStart()?`Heute möglich: +${pl} ⭐ · bei Nichtstun −${mi} ⭐${got>0||risk<mi?` · schon geholt +${got}, noch offen −${risk}`:''}`:`Die Zählung startet am ${fmt(parse(rStart()),{day:'numeric',month:'long'})}`;
     let info=nxt?`Nächste Belohnung: ${esc(nxt.i||'🎁')} ${esc(nxt.t)} · noch ${nxt.n-b} ⭐`:(tiers.length?'Alle Belohnungen erreicht 🎉':'Noch keine Belohnungen festgelegt');
     if(can)info=`🎁 Einlösbar: ${esc(can.i||'🎁')} ${esc(can.t)}<br>`+info;
-    const html=`<div style="margin:4px 0 10px"><div style="font-weight:800;font-size:.85rem;margin-bottom:6px">${info}</div>${nxt?rBar(b/nxt.n*100):''}${risk&&today>=rStart()?`<div style="font-size:.75rem;opacity:.7;margin-top:6px">Heute noch offen · bleibt es so, gibt es am Abend −${risk} ⭐</div>`:''}<button class="btn sm" style="margin-top:8px" data-a="rewards" data-kid="${kid}">🏆 Belohnungen</button></div>`;
+    const html=`<div style="margin:4px 0 10px"><div style="font-weight:800;font-size:.85rem;margin-bottom:6px">${info}</div>${nxt?rBar(b/nxt.n*100):''}<div style="font-size:.78rem;font-weight:700;opacity:.8;margin-top:6px">${dl}</div><button class="btn sm" style="margin-top:8px" data-a="rewards" data-kid="${kid}">🏆 Belohnungen</button></div>`;
     head.insertAdjacentHTML('afterend',html);
   });
   const g=R().goal,w=document.querySelector('#main .kidswrap');
