@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.3.4';
+const VERSION='2.5.0';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 const fb=initializeApp(firebaseConfig);
 const auth=getAuth(fb);
@@ -29,7 +29,7 @@ const vibe=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch{}};
 const COLS=['events','meals','done','shop','meta'];
 const S={mode:null,uid:null,data:{events:{},meals:{},done:{},shop:{},meta:{}},view:'heute',sel:new Date(),online:navigator.onLine,unsubs:[],rf:'Alle',rq:'',weather:null,showDoneShop:false};
 function startLocal(){S.mode='local';COLS.forEach(c=>S.data[c]=ls.get('local:'+c,{}));showApp()}
-function startCloud(u){S.mode='cloud';S.uid=u;S.unsubs.forEach(f=>f());S.unsubs=COLS.map(c=>onSnapshot(collection(db,'families',u,c),snap=>{const o={};snap.forEach(d=>o[d.id]=d.data());S.data[c]=o;render()},err=>{console.error(err);if(err.code==='permission-denied')toast('Keine Berechtigung – bitte Firestore-Regeln prüfen')}));showApp();migrateLocal()}
+function startCloud(u){S.mode='cloud';S.uid=u;S.unsubs.forEach(f=>f());S.unsubs=COLS.map(c=>onSnapshot(collection(db,'families',u,c),snap=>{const o={};snap.forEach(d=>o[d.id]=d.data());S.data[c]=o;if(c==='meta')checkPing();render()},err=>{console.error(err);if(err.code==='permission-denied')toast('Keine Berechtigung – bitte Firestore-Regeln prüfen')}));showApp();migrateLocal();setTimeout(regPush,2500)}
 async function put(c,id,obj,merge=true){
   if(S.mode==='local'){S.data[c][id]=merge?{...(S.data[c][id]||{}),...obj}:obj;ls.set('local:'+c,S.data[c]);render();return}
   try{await setDoc(doc(db,'families',S.uid,c,id),obj,{merge})}catch(e){toast('Speichern fehlgeschlagen');console.error(e)}
@@ -215,7 +215,7 @@ function viewWeek(){
 function viewShop(){
   const all=Object.entries(S.data.shop).map(([id,x])=>({id,...x}));const open=all.filter(x=>!x.done).sort((a,b)=>b.at-a.at),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const row=x=>`<button class="si ${x.done?'done':''}" data-a="shopTick" data-id="${x.id}"><span class="sic">${shopIcon(x.t)}</span><span class="st">${esc(x.t)}${x.by&&!x.done?`<small>von ${esc(x.by)}</small>`:''}</span><span class="ck">✓</span></button>`;
-  return `<div class="pagehead"><h1>Besorgen</h1>${done.length?`<button class="btn soft" data-a="shopClear">🧹 ${done.length} Erledigte löschen</button>`:''}<button class="btn soft" data-a="shopShare">📤 Teilen</button></div>
+  return `<div class="pagehead"><h1>Besorgen</h1>${done.length?`<button class="btn soft" data-a="shopClear">🧹 ${done.length} Erledigte löschen</button>`:''}<button class="btn amber" data-a="shopPing">🔔 Familie benachrichtigen</button><button class="btn soft" data-a="shopShare">📤 Teilen</button></div>
   <div class="voice"><button class="mic ${rec&&S.recShop?'rec':''}" data-a="shopVoice" aria-label="Spracheingabe">🎤</button><input id="shopIn" placeholder="z. B. „Milch, Eier und Katzenfutter“" enterkeyhint="done" autocomplete="off"><button class="btn green" data-a="shopAdd">Hinzufügen</button></div>
   ${S.interim?`<div class="recinfo">🎙️ ${esc(S.interim)}</div>`:''}
   ${open.length?`<div class="shoplist">${open.map(row).join('')}</div>`:`<div class="card" style="text-align:center;padding:34px"><div style="font-size:3rem">🧺</div><h2 style="justify-content:center">Alles da!</h2><p class="muted" style="font-weight:700">Tippe aufs Mikrofon und sag einfach, was fehlt.<br>Mehrere Sachen mit „und“ oder Komma trennen.</p></div>`}
@@ -324,16 +324,24 @@ async function ckSearch(q){
   return out;
 }
 const isoMin=v=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?/.exec(v||'');return m?((+m[1]||0)*60+(+m[2]||0)):0};
+const ckKey=u=>{const m=/\/bilder\/(\d+)\//.exec(u);return m?m[1]:u.split('?')[0]};
 const ckImgs=(x,h)=>{const out=[];const a=v=>{v=typeof v==='string'?v:(v&&(v.url||v.contentUrl))||'';if(/^https?:\/\//.test(v))out.push(v.replace(/&amp;/g,'&'))};
   [].concat(x||[]).forEach(a);
   for(const m of (h||'').matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/gi))a(m[1]);
   for(const m of (h||'').matchAll(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/gi))a(m[1]);
-  const seen=new Set();return out.filter(u=>{const m=/\/bilder\/(\d+)\//.exec(u),k=m?m[1]:u.split('?')[0];if(seen.has(k))return false;seen.add(k);return true}).slice(0,8)};
+  return out};
+const ckUniq=l=>{const seen=new Set();return l.filter(u=>{const k=ckKey(u);if(seen.has(k))return false;seen.add(k);return true}).slice(0,12)};
+function oneJson(p,u){return new Promise((res,rej)=>{const ctl=new AbortController(),to=setTimeout(()=>{ctl.abort();rej(new Error('t'))},12000);fetch(p(u),{signal:ctl.signal}).then(r=>r.ok?r.text():Promise.reject(new Error('s'))).then(t=>{clearTimeout(to);const j=JSON.parse(t);j&&j.results?res(j):rej(new Error('x'))}).catch(e=>{clearTimeout(to);rej(e)})})}
+async function ckAlbum(u){
+  const id=(/\/rezepte\/(\d+)\//.exec(u)||[])[1];if(!id)return [];
+  try{const j=await Promise.any(PROXIES.map(p=>oneJson(p,'https://api.chefkoch.de/v2/recipes/'+id+'/images?limit=12&offset=0')));
+    return (j.results||[]).map(x=>(x.urlTemplate||'').replace(/<format>|%3Cformat%3E/gi,'crop-960x540')).filter(v=>/^https?:\/\//.test(v))}catch(e){return []}
+}
 const ckGal=l=>{if(!l||!l.length)return '';
   const im=l.map(u=>`<img src="${esc(u)}" data-o="${esc(u)}" alt="" referrerpolicy="no-referrer" style="flex:0 0 100%;width:100%;height:240px;object-fit:cover;scroll-snap-align:center;border-radius:20px" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://images.weserv.nl/?w=900&url='+encodeURIComponent(this.dataset.o)}else{this.remove()}">`).join('');
   return `<div style="position:relative;margin-bottom:10px"><div class="gal" style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:20px">${im}</div>${l.length>1?`<span class="galn" style="position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-weight:800;font-size:.8rem;padding:3px 10px;border-radius:99px">1 / ${l.length} · wischen ↔</span>`:''}</div>`};
 async function ckGet(u){
-  const h=await proxyFetch(u);let rec=null;
+  const [h,album]=await Promise.all([proxyFetch(u),ckAlbum(u)]);let rec=null;
   for(const m of h.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)){
     try{const d=JSON.parse(m[1]);const L=Array.isArray(d)?d:(d['@graph']||[d]);const f=L.find(x=>x&&(x['@type']==='Recipe'||(Array.isArray(x['@type'])&&x['@type'].includes('Recipe'))));if(f){rec=f;break}}catch(e){}
   }
@@ -342,7 +350,7 @@ async function ckGet(u){
   walk(rec.recipeInstructions);
   const y=[].concat(rec.recipeYield||[]).map(String).find(v=>/portion|person|stück/i.test(v))||'';
   const mins=isoMin(rec.totalTime);
-  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckImgs(rec.image,h),src:'Chefkoch'};
+  return {title:wbClean(rec.name||''),url:u,por:y.replace(/\D*(\d+).*/,'$1'),zeit:mins?mins+' Min.':'',ing:(rec.recipeIngredient||[]).map(wbClean).filter(Boolean),steps,imgs:ckUniq([...album,...ckImgs(rec.image,h)]),src:'Chefkoch'};
 }
 const extLinks=q=>`<div class="btnrow" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://www.chefkoch.de/rs/s0/${encodeURIComponent(q)}/Rezepte.html">🍳 Chefkoch</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q+' Rezept')}">🔎 Google</a></div>`;
 function webSheet(k,q,res,state){
@@ -416,6 +424,7 @@ const A={
   closeSheet:()=>closeSheet(),
   tick:el=>{const {kid,id,k}=el.dataset;const was=isDone(k,kid,id);vibe();put('done',k,{[id+'-'+kid]:!was});
     if(!was){const ts=tasksFor(parse(k),kid);if(ts.every(t=>t.id===id||isDone(k,kid,t.id))){confetti();toast('Super, '+kid+'! Alles erledigt 🎉')}}},
+  shopPing:()=>shopPing(),
   newEvent:()=>eventSheet(),
   editEvent:el=>{const e=S.data.events[el.dataset.id];if(e)eventSheet({id:el.dataset.id,...e,occ:el.dataset.k})},
   gameInfo:el=>{const g=GAMES.find(x=>x.id===el.dataset.id);sheet(`<h3>🤾 ${esc(g.title)}</h3><div class="menu"><div class="mi">📅 ${fmt(parse(g.date),{weekday:'long',day:'numeric',month:'long'})}</div><div class="mi">🕒 Treffpunkt ${g.time} Uhr</div><div class="mi">📍 ${esc(g.place)}</div><a class="mi" href="https://www.google.com/maps/search/${encodeURIComponent(g.place+' Karlsruhe')}" target="_blank" rel="noopener">🗺️ Route in Google Maps</a></div><button class="btn primary big" style="margin-top:10px" data-a="closeSheet">Schließen</button>`)},
@@ -504,3 +513,60 @@ onAuthStateChanged(auth,u=>{if(u){ls.set('mode','cloud');startCloud(u.uid)}else 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 document.addEventListener('scroll',e=>{const g=e.target;if(!g||!g.classList||!g.classList.contains('gal'))return;const n=Math.min(g.children.length,Math.round(g.scrollLeft/(g.clientWidth+8))+1),c=g.parentElement.querySelector('.galn');if(c)c.textContent=n+' / '+g.children.length+' · wischen ↔'},true);
+
+/* ---------------- Benachrichtigung: manuell, Push über FCM ---------------- */
+const VAPID='BFsZJGOGodNQiqOcx_2PjWQbgN5VGIZHFKhPC28DYVcmoi6jrry0mreMsU705yHQTEVyhpdsg1byf1Z1u6T8CPY';
+const DEV=(()=>{let d=ls.get('dev','');if(!d){d=uid();ls.set('dev',d)}return d})();
+function showNote(title,body){
+  toast('🔔 '+title+': '+body);
+  try{if(!('Notification' in window)||Notification.permission!=='granted')return;
+    const o={body,icon:'icon-192.png',tag:'fp-ping',renotify:false,vibrate:[200,100,200]};
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(r=>r?r.showNotification(title,o):new Notification(title,o)).catch(()=>{try{new Notification(title,o)}catch(e){}});
+    else new Notification(title,o)}catch(e){}
+}
+function checkPing(){
+  const p=S.data.meta&&S.data.meta.ping;if(!p||!p.id)return;
+  const seen=ls.get('pingSeen',null);
+  if(seen===p.id)return;
+  ls.set('pingSeen',p.id);
+  if(seen===null)return;
+  if(p.dev===DEV)return;
+  if(Date.now()-(p.at||0)>15*60e3)return;
+  showNote(p.title||'Einkaufsliste',p.text||'Es gibt etwas Neues.');
+}
+async function regPush(){
+  if(S.mode!=='cloud'||!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator))return;
+  try{
+    const {getMessaging,getToken,isSupported}=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js');
+    if(!(await isSupported()))return;
+    const reg=await navigator.serviceWorker.ready;
+    const t=await getToken(getMessaging(fb),{vapidKey:VAPID,serviceWorkerRegistration:reg});
+    if(t&&((S.data.meta.tokens||{})[DEV])!==t)put('meta','tokens',{[DEV]:t},true);
+  }catch(e){console.warn('push',e)}
+}
+async function askNotif(){
+  if(!('Notification' in window))return;
+  if(Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+  regPush();
+}
+function shopPing(){
+  if(S.mode!=='cloud'){toast('Nur im Familienkonto möglich – bitte anmelden');return}
+  const items=Object.values(S.data.shop).filter(x=>!x.done).sort((a,b)=>b.at-a.at).map(x=>x.t);
+  if(!items.length){toast('Die Einkaufsliste ist leer');return}
+  const by=ls.get('me','')||'',txt=items.slice(0,12).join(', ')+(items.length>12?' + '+(items.length-12)+' weitere':'')+(by?' (von '+by+')':'');
+  if(!confirm('Alle Geräte benachrichtigen?\n\n'+txt))return;
+  askNotif();
+  const id=uid();ls.set('pingSeen',id);
+  put('meta','ping',{id,at:Date.now(),dev:DEV,by,title:'🛒 Einkaufsliste',text:txt},false);
+  const tk={...(S.data.meta.tokens||{})};delete tk[DEV];Object.keys(tk).forEach(k=>{if(!tk[k])delete tk[k]});
+  if(!Object.keys(tk).length){toast('Gesendet – noch kein anderes Gerät für Push eingerichtet');return}
+  let sec=(S.data.meta.push||{}).secret||'';
+  if(!sec){sec=(prompt('Push-Passwort (PUSH_SECRET aus dem Google-Skript) – wird einmalig gespeichert:')||'').trim();if(!sec){toast('Ohne Passwort nur Meldung bei geöffneter App');return}put('meta','push',{secret:sec},false)}
+  toast('Push wird gesendet …');
+  fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:sec,tokens:tk,title:'🛒 Einkaufsliste',body:txt})})
+    .then(r=>r.json()).then(j=>{
+      if(!j.ok){if(/secret/.test(j.error||'')){put('meta','push',{secret:''},false);toast('Passwort falsch – beim nächsten Mal neu eingeben')}else toast('Push fehlgeschlagen: '+(j.error||'unbekannt'));return}
+      toast(j.sent+' Gerät(e) per Push erreicht');(j.bad||[]).forEach(d=>put('meta','tokens',{[d]:''},true))})
+    .catch(()=>toast('Push-Antwort nicht lesbar – bitte auf dem anderen Gerät prüfen'));
+}
+document.addEventListener('click',()=>{if(S.mode==='cloud'&&'Notification' in window&&Notification.permission==='default'&&!ls.get('askedNotif',false)){ls.set('askedNotif',true);askNotif()}});
