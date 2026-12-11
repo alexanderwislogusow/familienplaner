@@ -1,4 +1,4 @@
-const PARTS=['fp-1-basis.js','fp-2-ansicht.js','fp-3-fenster.js','fp-4-rezeptsuche.js','fp-5-aktionen.js','fp-6-push.js','fp-8-sterne.js','fp-7-start.js'];
+const PARTS=['fp-1-basis.js','fp-2-ansicht.js','fp-3-fenster.js','fp-4-rezeptsuche.js','fp-5-aktionen.js','fp-6-push.js','fp-8-sterne.js','fp-9-wochenrueckblick.js','fp-7-start.js'];
 (async()=>{
   try{
     const txt=await Promise.all(PARTS.map(p=>fetch(p,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(p+' ('+r.status+')');return r.text()})));
