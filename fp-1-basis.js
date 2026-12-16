@@ -1,6 +1,6 @@
 import {RECIPES} from './recipes.js';
 
-const VERSION='2.7.0';
+const VERSION='2.8.0';
 const firebaseConfig={apiKey:'AIzaSyA5mCYMz-g795FBTQIp4NKsxY8P26D3iFk',authDomain:'familienplaner-e763c.firebaseapp.com',projectId:'familienplaner-e763c',storageBucket:'familienplaner-e763c.firebasestorage.app',messagingSenderId:'575888813999',appId:'1:575888813999:web:96a7064ebcf36f5ae2c95a'};
 /* Firebase wird erst bei Bedarf dynamisch geladen (gekapselt):
    Der lokale Modus und der Offline-Start funktionieren ganz ohne CDN.

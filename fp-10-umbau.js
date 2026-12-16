@@ -262,10 +262,13 @@ async function applyImport(replace){
 function remindSheet(){
   const cfg=remindCfg(),perm=('Notification' in window)?Notification.permission:'nicht unterstützt';
   sheet(`<h3>🔔 Termin-Erinnerungen</h3>
-  <p class="hint" style="margin-bottom:12px">Die App erinnert auf diesem Gerät, solange sie geöffnet ist (oder im Hintergrund läuft). Bei komplett geschlossener App kann ohne Server keine Erinnerung kommen – dafür gibt es am Termin „Familie erinnern“ (Push an alle Geräte).</p>
+  <p class="hint" style="margin-bottom:12px">Die App erinnert auf diesem Gerät, solange sie geöffnet ist. Push an alle Geräte geht bereits über das Google-Apps-Skript (wie bei Einkaufsliste und „Familie erinnern“ am Termin). Für automatische Erinnerungen bei geschlossener App einmal den Zeit-Trigger aus <i>apps-script-erinnerungen.gs</i> im Google-Skript einrichten und unten aktivieren – dann übergibt die App den Zeitplan ans Skript und der Trigger sendet per Push.</p>
   <div class="field"><span>Erinnerungen</span><div class="seg" id="remOn"><button class="chipbtn ${cfg.enabled!==false?'on':''}" data-a="segPick" data-v="1">An</button><button class="chipbtn ${cfg.enabled===false?'on':''}" data-a="segPick" data-v="0">Aus</button></div></div>
   <div class="field"><span>Standard: wie lange vorher?</span><div class="seg" id="remMin">${[[15,'15 Min.'],[60,'1 Std.'],[180,'3 Std.'],[1440,'1 Tag']].map(([v,l])=>`<button class="chipbtn ${(cfg.minutes??60)===v?'on':''}" data-a="segPick" data-v="${v}">${l}</button>`).join('')}</div>
   <p class="hint">Je Termin im Termin-Formular änderbar.</p></div>
+  <div class="field"><span>Automatisch per Push (App geschlossen)</span>
+  <div class="seg" id="remPush"><button class="chipbtn ${cfg.pushSchedule===true?'on':''}" data-a="segPick" data-v="1">An – Trigger ist eingerichtet</button><button class="chipbtn ${cfg.pushSchedule!==true?'on':''}" data-a="segPick" data-v="0">Aus</button></div>
+  <p class="hint">${(()=>{const st=ls.get('reminderScheduleStatus',null);return st?(st.ok?'✅ Zeitplan ans Google-Skript übergeben: '+st.scheduled+' Erinnerungen.':'⚠️ Letzte Übergabe: '+esc(st.reason||'fehlgeschlagen')):'Noch kein Zeitplan übergeben. Erst Snippet + Trigger im Google-Skript einrichten, dann hier aktivieren und speichern.'})()}</p></div>
   <div class="menu"><div class="mi" style="cursor:default">📱 Mitteilungen auf diesem Gerät: <b style="margin-left:auto">${perm==='granted'?'erlaubt':perm==='denied'?'blockiert':'noch nicht gefragt'}</b></div>
   ${perm!=='granted'?'<button class="mi" data-a="remindPerm">🔔 Mitteilungen erlauben</button>':''}</div>
   <div class="btnrow" style="margin-top:10px"><button class="btn ghost" data-a="closeSheet">Abbrechen</button><button class="btn vio" data-a="remindSave">Speichern</button></div>`);
@@ -274,13 +277,11 @@ function remindSheet(){
 /* ----- Was ist neu ----- */
 function whatsNewSheet(){
   sheet(`<h3>✨ Neu in ${VERSION}</h3><div class="menu">
-  <div class="mi" style="cursor:default">🏠 Heute: Kinder und nächster Termin zuerst, Essen &amp; Besorgen kompakt darunter.</div>
-  <div class="mi" style="cursor:default">🔒 Eltern-Bereich unter „Mehr“ mit PIN: Belohnungen, Aufgabenplan, Backup.</div>
-  <div class="mi" style="cursor:default">🗓️ Namen, Aufgaben, Wochentage und Rotation jetzt in der App pflegbar.</div>
-  <div class="mi" style="cursor:default">💾 Backup als Datei speichern und wieder laden.</div>
-  <div class="mi" style="cursor:default">🔑 „Passwort vergessen?“ beim Anmelden.</div>
-  <div class="mi" style="cursor:default">🔔 Termin-Erinnerungen (App geöffnet) und „Familie erinnern“ per Push.</div>
-  <div class="mi" style="cursor:default">📴 Startet auch ohne Netz; Testmodus braucht kein Internet.</div>
+  <div class="mi" style="cursor:default">🏪 Einkaufsmodus im Laden: nach Kategorien sortiert, große Zeilen, Bildschirm bleibt an, Fortschritt „x von y im Wagen“.</div>
+  <div class="mi" style="cursor:default">🛒 Essensplan füllt die Einkaufsliste: ein Knopf legt alle Zutaten der Woche ohne Dubletten auf „Besorgen“.</div>
+  <div class="mi" style="cursor:default">🌅 Morgen-Routine für die Kinder bis 9 Uhr, mit Wetter-Hinweis für Jacke oder Schirm.</div>
+  <div class="mi" style="cursor:default">📅 Kalender als .ics laden und speichern – für Google Kalender unter „Mehr“.</div>
+  <div class="mi" style="cursor:default">🔔 Erinnerungen prüfen alle Termine der nächsten 14 Tage; automatische Push-Erinnerungen bei geschlossener App laufen über das vorhandene Google-Skript (Trigger einmal einrichten, siehe Erinnerungs-Einstellungen).</div>
   </div><button class="btn primary big" style="margin-top:10px" data-a="closeSheet">Alles klar</button>`);
 }
 function afterStart(){
@@ -300,8 +301,25 @@ Object.assign(A,{
   whatsNew:()=>whatsNewSheet(),
   remindCfg:()=>remindSheet(),
   remindPerm:async()=>{await askNotif();remindSheet()},
-  remindSave:()=>{put('meta','remind',{enabled:segVal('remOn')!=='0',minutes:+segVal('remMin')||60},false);
-    askNotif();closeSheet();toast('Erinnerungen gespeichert 🔔');setTimeout(checkReminders,400)},
+  remindSave:async()=>{
+    const pushSchedule=segVal('remPush')==='1';
+    if(pushSchedule&&remindCfg().pushSchedule!==true&&!confirm('Ist das Snippet aus apps-script-erinnerungen.gs im Google-Skript eingefügt und der Zeit-Trigger eingerichtet?\n\nNur dann aktivieren – die App übergibt jetzt den Erinnerungs-Zeitplan ans Skript.'))return;
+    put('meta','remind',{enabled:segVal('remOn')!=='0',minutes:+segVal('remMin')||60,pushSchedule},false);
+    askNotif();
+    if(pushSchedule){
+      if(S.mode!=='cloud'){toast('Automatische Push-Erinnerungen brauchen das Familienkonto');return}
+      if(!(S.data.meta.push||{}).secret){
+        const sec=(prompt('Push-Passwort (PUSH_SECRET aus dem Google-Skript) – wird einmalig gespeichert:')||'').trim();
+        if(!sec){toast('Ohne Passwort kein Zeitplan ans Google-Skript');return}
+        put('meta','push',{secret:sec},false);
+        await new Promise(r=>setTimeout(r,600));
+      }
+      ls.set('reminderScheduleHash','');
+      const st=await syncReminderSchedule(true);
+      if(st.ok){closeSheet();toast('✅ '+st.scheduled+' Erinnerungen ans Google-Skript übergeben')}
+      else toast('⚠️ Zeitplan nicht übergeben: '+st.reason);
+    }else{closeSheet();toast('Erinnerungen gespeichert 🔔')}
+    setTimeout(checkReminders,400)},
   evPing:el=>{const e=S.data.events[el.dataset.id];if(!e)return;
     const k=el.dataset.k||e.date;
     sendPing('📅 '+(e.title||'Termin'),fmt(parse(k),{weekday:'long',day:'numeric',month:'long'})+(e.time?' · '+(e.game?'Treffpunkt ':'')+e.time+' Uhr':'')+(e.place?' · '+e.place:'')+(e.who&&e.who!=='Alle'?' · '+kidName(e.who):''))},

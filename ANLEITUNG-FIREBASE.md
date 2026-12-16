@@ -1,4 +1,4 @@
-# Familienplaner 2.7.0 – Anleitung (Firebase, Backup, Migration)
+# Familienplaner – Anleitung (Firebase, Backup, Migration)
 
 ## 1. Firestore-Regeln einsetzen (wichtig!)
 
@@ -93,13 +93,20 @@ Planänderungen wirken auch rückwirkend auf die Sterne-Zählung.
 
 ## 8. Termin-Erinnerungen & Push
 
+Push ist bereits eingebaut (FCM über das Google-Apps-Skript,
+Push-Event im Service Worker):
+
 - **Erinnerungen** (Mehr → „Termin-Erinnerungen“, je Termin einstellbar)
   meldet die App auf dem Gerät, solange sie geöffnet ist bzw. im
   Hintergrund läuft. Mitteilungen dafür erlauben.
-- Bei **komplett geschlossener App** kann ohne Server keine automatische
-  Erinnerung kommen. Dafür gibt es am Termin **„Familie erinnern“**:
-  schickt wie die Einkaufsliste eine Push-Nachricht (FCM über das
-  Google-Skript) an alle Geräte des Familienkontos.
+- **„Familie erinnern“** am Termin und die Einkaufsliste senden sofort
+  eine Push-Nachricht an alle Geräte des Familienkontos.
+- **Automatisch bei geschlossener App:** Einmalig das Snippet aus
+  `apps-script-erinnerungen.gs` in das vorhandene Google-Skript
+  einbauen und den Zeit-Trigger installieren (Anleitung steht im
+  Snippet und in `ANLEITUNG-KALENDER.md`). Danach in der App unter
+  Mehr → Termin-Erinnerungen „Automatisch per Push“ aktivieren – die App
+  übergibt den Zeitplan ans Skript, der Trigger sendet zur fälligen Zeit.
 - Für Push muss jedes Gerät einmal mit dem Familienkonto angemeldet sein
   und Mitteilungen erlaubt haben. Das Push-Passwort (`PUSH_SECRET` aus dem
   Google-Skript) wird beim ersten Senden abgefragt und in euren Daten

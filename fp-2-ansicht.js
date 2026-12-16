@@ -27,6 +27,7 @@ function viewToday(){
     <div class="badge-swap">🔄 ${p.swap?'Woche B':'Woche A'} · Dienste tauschen jeden Montag</div>
   </header>
   ${dayStrip()}
+  ${morningCard(d,w)}
   <div class="grid today">
     <div class="kidswrap">${kidKeys().map(kid=>kidCard(d,kid)).join('')}</div>
       <div class="col c-ev">
@@ -40,7 +41,7 @@ function viewToday(){
     <div class="col c-food">
       <section class="card"><h2><span class="ic amber">🍲</span>Was gibt's zu essen?</h2>
         <button class="meal" data-a="editMeal" data-k="${k}" style="width:100%"><div class="emo">${m?mealIcon(m):'🤔'}</div><div class="name ${m?'':'none'}">${m?esc(m):'Noch nichts geplant – tippen zum Eintragen'}</div></button>
-        <div class="btnrow"><button class="btn sm" data-a="mealVoice" data-k="${k}">🎤 Sagen</button><button class="btn sm" data-a="favs" data-k="${k}">⭐ Favoriten</button><button class="btn sm" data-a="idea" data-k="${k}">💡 Idee</button><button class="btn sm" data-a="weekMeals">🗓️ Woche</button></div>
+        <div class="btnrow"><button class="btn sm" data-a="mealVoice" data-k="${k}">🎤 Sagen</button><button class="btn sm" data-a="favs" data-k="${k}">⭐ Favoriten</button><button class="btn sm" data-a="idea" data-k="${k}">💡 Idee</button><button class="btn sm" data-a="weekMeals">🗓️ Woche</button><button class="btn sm" data-a="weekMealShop">🛒 Zutaten auf die Liste</button></div>
       </section>
       <section class="card"><h2><span class="ic green">🛒</span>Besorgen<button class="btn sm act" data-a="view" data-v="besorgen">Liste</button></h2>
         ${openShop.length?`<div class="mini-shop">${openShop.slice(0,10).map(x=>`<span class="tag">${shopIcon(x.t)} ${esc(x.t)}</span>`).join('')}${openShop.length>10?`<span class="tag">+${openShop.length-10}</span>`:''}</div>`:'<div class="empty">Alles da 🎉</div>'}
@@ -58,7 +59,7 @@ function kidCard(d,kid){
 }
 function viewWeek(){
   const m=monday(S.sel),t=key(new Date());
-  return `<div class="pagehead"><h1>Wochenübersicht</h1><button class="btn soft" data-a="weekShift" data-n="-7">‹ Vorwoche</button><button class="btn soft" data-a="weekShift" data-n="7">Nächste ›</button><button class="btn amber" data-a="weekMeals">🍲 Essen planen</button></div>
+  return `<div class="pagehead"><h1>Wochenübersicht</h1><button class="btn soft" data-a="weekShift" data-n="-7">‹ Vorwoche</button><button class="btn soft" data-a="weekShift" data-n="7">Nächste ›</button><button class="btn amber" data-a="weekMeals">🍲 Essen planen</button><button class="btn green" data-a="weekMealShop">🛒 Zutaten auf die Liste</button></div>
   <div class="muted" style="font-weight:800;margin:-8px 0 16px">${fmt(m,{day:'numeric',month:'long'})} – ${fmt(add(m,6),{day:'numeric',month:'long',year:'numeric'})} · 🔄 ${plan(m).swap?'Woche B':'Woche A'} – Dienste tauschen jeden Montag</div>
   <div class="week">${[0,1,2,3,4,5,6].map(j=>{const d=add(m,j),k=key(d),evs=eventsOn(k),me=meal(k),p=plan(d),w=weatherFor(k);
     const sp=p.tasks.find(x=>x.id==='spuel');const cnt=kid=>{const ts=tasksFor(d,kid);return ts.filter(x=>isDone(k,kid,x.id)).length+'/'+ts.length};
@@ -70,15 +71,7 @@ function viewWeek(){
     <div class="kidbar">${kidKeys().map((kd,x)=>`<span class="${x?'m':'l'}">${kidIcon(kd)} ${cnt(kd)}</span>`).join('')}</div>
     <button class="btn sm" style="width:100%;margin-top:10px" data-a="pick" data-k="${k}" data-go="heute">Tag öffnen</button></article>`}).join('')}</div>`;
 }
-function viewShop(){
-  const all=Object.entries(S.data.shop).map(([id,x])=>({id,...x}));const open=all.filter(x=>!x.done).sort((a,b)=>b.at-a.at),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
-  const row=x=>`<button class="si ${x.done?'done':''}" data-a="shopTick" data-id="${x.id}"><span class="sic">${shopIcon(x.t)}</span><span class="st">${esc(x.t)}${x.by&&!x.done?`<small>von ${esc(x.by)}</small>`:''}</span><span class="ck">✓</span></button>`;
-  return `<div class="pagehead"><h1>Besorgen</h1>${done.length?`<button class="btn soft" data-a="shopClear">🧹 ${done.length} Erledigte löschen</button>`:''}<button class="btn amber" data-a="shopPing">🔔 Familie benachrichtigen</button><button class="btn soft" data-a="shopShare">📤 Teilen</button></div>
-  <div class="voice"><button class="mic ${rec&&S.recShop?'rec':''}" data-a="shopVoice" aria-label="Spracheingabe">🎤</button><input id="shopIn" placeholder="z. B. „Milch, Eier und Katzenfutter“" enterkeyhint="done" autocomplete="off"><button class="btn green" data-a="shopAdd">Hinzufügen</button></div>
-  ${S.interim?`<div class="recinfo">🎙️ ${esc(S.interim)}</div>`:''}
-  ${open.length?`<div class="shoplist">${open.map(row).join('')}</div>`:`<div class="card" style="text-align:center;padding:34px"><div style="font-size:3rem">🧺</div><h2 style="justify-content:center">Alles da!</h2><p class="muted" style="font-weight:700">Tippe aufs Mikrofon und sag einfach, was fehlt.<br>Mehrere Sachen mit „und“ oder Komma trennen.</p></div>`}
-  ${done.length?`<div class="donehead" style="margin-top:22px">Im Wagen (${done.length}) – tippen zum Zurückholen</div><div class="shoplist">${done.slice(0,30).map(row).join('')}</div>`:''}`;
-}
+/* viewShop steht in fp-11-features.js (Einkaufsmodus 2.8.0). */
 const CATS=['Alle','Leicht','Deftig','Würzig','Süß','Snacks'];
 const CATI={Alle:'✨',Leicht:'🥗',Deftig:'🍲',Würzig:'🌶️',Süß:'🍰',Snacks:'🍿'};
 function viewRecipes(){

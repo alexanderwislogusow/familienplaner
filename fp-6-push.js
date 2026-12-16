@@ -40,10 +40,11 @@ function shopPing(){
   const by=ls.get('me','')||'',txt=items.slice(0,12).join(', ')+(items.length>12?' + '+(items.length-12)+' weitere':'')+(by?' (von '+by+')':'');
   sendPing('🛒 Einkaufsliste',txt);
 }
-/* Manuelle Familien-Benachrichtigung: Meldung in der App (meta/ping) +
-   FCM-Push über das Google-Skript an alle registrierten Geräte.
-   Automatische Termin-Erinnerungen bei geschlossener App bräuchten einen
-   Server mit Zeitsteuerung – dafür gibt es die lokale Erinnerung unten. */
+/* Familien-Benachrichtigung: Meldung in der App (meta/ping) +
+   FCM-Push über das vorhandene Google-Apps-Skript an alle registrierten
+   Geräte. Derselbe Push-Weg wird für „Familie erinnern“ am Termin und
+   (nach einmaliger Trigger-Einrichtung im Apps Script) für automatische
+   Termin-Erinnerungen bei geschlossener App genutzt. */
 function sendPing(title,txt){
   if(S.mode!=='cloud'){toast('Nur im Familienkonto möglich – bitte anmelden');return}
   if(!confirm('Alle Geräte benachrichtigen?\n\n'+title+': '+txt))return;
@@ -63,29 +64,109 @@ function sendPing(title,txt){
 }
 document.addEventListener('click',()=>{if(S.mode==='cloud'&&'Notification' in window&&Notification.permission==='default'&&!ls.get('askedNotif',false)){ls.set('askedNotif',true);askNotif()}});
 
-/* ---------------- Termin-Erinnerungen (lokal) ----------------
-   Prüft bei geöffneter App jede Minute, ob ein Termin in die
-   Erinnerungs-Zeit kommt (Standard 60 Min. vorher, je Termin änderbar).
-   Einstellung steht in den Daten (meta/remind), „schon erinnert“ nur
-   auf diesem Gerät. Bei komplett geschlossener App kann ohne Server
-   keine Erinnerung kommen – dafür „Familie erinnern“ am Termin (FCM). */
+/* ---------------- Termin-Erinnerungen ----------------
+   Lokal: prüft bei geöffneter App jede Minute und exakt zum nächsten
+   Erinnerungszeitpunkt. Push: „Familie erinnern“ nutzt den vorhandenen
+   FCM-Weg über das Google-Apps-Skript. Automatisch bei geschlossener App
+   geht über denselben Weg, sobald im Apps Script der Zeit-Trigger aus
+   apps-script-erinnerungen.gs eingerichtet und hier aktiviert ist:
+   Die App übergibt dann den Erinnerungs-Zeitplan ans Skript, der Trigger
+   sendet zur fälligen Zeit per FCM. */
+
+/* ----- Automatische Push-Erinnerungen über vorhandenes Apps Script -----
+   Die App sendet den Zeitplan nur, wenn Alexander die Funktion in den
+   Erinnerungs-Einstellungen ausdrücklich aktiviert hat (Snippet + Trigger
+   müssen vorher im Google-Skript eingerichtet sein). So bekommt das alte
+   Skript keine unbekannte Aktion geschickt. */
+function reminderJobs(days=30){
+  if(remindCfg().enabled===false)return [];
+  const now=Date.now(),jobs=[];
+  for(let i=0;i<days;i++){
+    const d=add(new Date(),i),k=key(d);
+    eventsOn(k).forEach(e=>{
+      const mins=(e.remind!==undefined&&e.remind!=='')?+e.remind:(remindCfg().minutes??60);
+      if(!mins)return;
+      const at=(e.time?new Date(k+'T'+e.time+':00'):new Date(k+'T08:00:00')).getTime()-mins*6e4;
+      if(at<=now)return;
+      jobs.push({
+        id:e.id+'@'+k+'@'+mins,
+        at,
+        title:'📅 '+(e.title||'Termin'),
+        body:fmt(parse(k),{weekday:'short',day:'numeric',month:'numeric'})+
+          (e.time?' · '+(e.game?'Treffpunkt ':'')+e.time+' Uhr':' · ganztägig')+
+          (e.place?' · '+e.place:'')+(e.who&&e.who!=='Alle'?' · '+kidName(e.who):'')
+      });
+    });
+  }
+  return jobs.sort((a,b)=>a.at-b.at).slice(0,200);
+}
+let reminderSyncBusy=false;
+async function syncReminderSchedule(force=false){
+  const cfg=remindCfg();
+  if(S.mode!=='cloud'||cfg.enabled===false||cfg.pushSchedule!==true)return {ok:false,reason:'aus'};
+  const sec=(S.data.meta.push||{}).secret||'';
+  const tokens={...(S.data.meta.tokens||{})};
+  Object.keys(tokens).forEach(k=>{if(!tokens[k])delete tokens[k]});
+  if(!sec)return {ok:false,reason:'kein Push-Passwort gespeichert'};
+  if(!Object.keys(tokens).length)return {ok:false,reason:'kein Gerät für Push eingerichtet'};
+  const jobs=reminderJobs(30);
+  const hash=JSON.stringify({jobs,tokens});
+  if(!force&&ls.get('reminderScheduleHash','')===hash)return ls.get('reminderScheduleStatus',{ok:true,scheduled:jobs.length});
+  if(reminderSyncBusy)return {ok:false,reason:'läuft schon'};
+  reminderSyncBusy=true;
+  try{
+    const r=await fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({secret:sec,action:'scheduleReminders',jobs,tokens,sentAt:Date.now()})});
+    const j=await r.json().catch(()=>null);
+    if(j&&j.ok&&typeof j.scheduled==='number'){
+      const status={ok:true,at:Date.now(),scheduled:j.scheduled};
+      ls.set('reminderScheduleHash',hash);ls.set('reminderScheduleStatus',status);
+      return status;
+    }
+    const status={ok:false,at:Date.now(),reason:(j&&j.error)||'Apps-Script-Snippet antwortet noch nicht mit einem Zeitplan'};
+    ls.set('reminderScheduleStatus',status);
+    return status;
+  }catch(e){
+    const status={ok:false,at:Date.now(),reason:'Google-Skript nicht erreichbar'};
+    ls.set('reminderScheduleStatus',status);
+    return status;
+  }finally{reminderSyncBusy=false}
+}
 const remindCfg=()=>(S.data.meta&&S.data.meta.remind)||{enabled:true,minutes:60};
+let remindTimer=null;
+function reminderOccurrences(){
+  const out=[],now=new Date();
+  for(let i=0;i<15;i++){
+    const d=add(now,i),k=key(d);
+    eventsOn(k).forEach(e=>{
+      const at=e.time?new Date(k+'T'+e.time+':00'):new Date(k+'T08:00:00');
+      out.push({...e,occ:k,at,allDay:!e.time});
+    });
+  }
+  return out.sort((a,b)=>a.at-b.at);
+}
 function checkReminders(){
+  clearTimeout(remindTimer);
   if(!S.mode||remindCfg().enabled===false)return;
   const now=Date.now(),seen=ls.get('reminded',{});
-  let changed=false;
-  upcoming(30).forEach(e=>{
-    if(!e.time)return;
+  let changed=false,nextAt=Infinity;
+  reminderOccurrences().forEach(e=>{
     const mins=(e.remind!==undefined&&e.remind!=='')?+e.remind:(remindCfg().minutes??60);
     if(!mins)return;
-    const at=e.at.getTime(),id=e.id+'@'+e.occ;
-    if(now>=at-mins*6e4&&now<at+15*6e4&&!seen[id]){
+    const at=e.at.getTime(),remindAt=at-mins*6e4,id=e.id+'@'+e.occ+'@'+mins;
+    if(remindAt>now)nextAt=Math.min(nextAt,remindAt);
+    // Auch nachholen, wenn die App erst kurz nach dem Erinnerungszeitpunkt
+    // geöffnet wird; nach Terminbeginn +15 Min. nicht mehr nerven.
+    if(now>=remindAt&&now<at+15*6e4&&!seen[id]){
       seen[id]=now;changed=true;
-      showNote('📅 '+(e.title||'Termin'),fmt(e.at,{weekday:'short',day:'numeric',month:'numeric'})+' · '+(e.game?'Treffpunkt ':'')+e.time+' Uhr'+(e.place?' · '+e.place:''));
+      showNote('📅 '+(e.title||'Termin'),fmt(e.at,{weekday:'short',day:'numeric',month:'numeric'})+
+        (e.allDay?' · ganztägig':' · '+(e.game?'Treffpunkt ':'')+e.time+' Uhr')+(e.place?' · '+e.place:''));
     }
   });
-  // alte Einträge aufräumen
-  Object.keys(seen).forEach(k=>{if(now-seen[k]>7*864e5){delete seen[k];changed=true}});
+  Object.keys(seen).forEach(k=>{if(now-seen[k]>14*864e5){delete seen[k];changed=true}});
   if(changed)ls.set('reminded',seen);
+  // Exakt zum nächsten Erinnerungszeitpunkt wieder prüfen (zusätzlich zum Minuten-Takt).
+  if(nextAt!==Infinity)remindTimer=setTimeout(checkReminders,Math.min(nextAt-now+250,6*60*60*1000));
+  syncReminderSchedule(false);
 }
 setInterval(checkReminders,60*1000);
