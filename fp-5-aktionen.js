@@ -13,23 +13,14 @@ const A={
   today:()=>{S.sel=new Date();render()},
   closeSheet:()=>closeSheet(),
   tick:el=>{const {kid,id,k}=el.dataset;const was=isDone(k,kid,id);vibe();put('done',k,{[id+'-'+kid]:!was});
-    if(!was){const ts=tasksFor(parse(k),kid);if(ts.every(t=>t.id===id||isDone(k,kid,t.id))){confetti();toast('Super, '+kid+'! Alles erledigt 🎉')}}},
+    if(!was){const ts=tasksFor(parse(k),kid);if(ts.every(t=>t.id===id||isDone(k,kid,t.id))){confetti();toast('Super, '+kidName(kid)+'! Alles erledigt 🎉')}}},
   shopPing:()=>shopPing(),
   newEvent:()=>eventSheet(),
   editEvent:el=>{const e=S.data.events[el.dataset.id];if(e)eventSheet({id:el.dataset.id,...e,occ:el.dataset.k})},
-  gameInfo:el=>{const g=GAMES.find(x=>x.id===el.dataset.id);sheet(`<h3>🤾 ${esc(g.title)}</h3><div class="menu"><div class="mi">📅 ${fmt(parse(g.date),{weekday:'long',day:'numeric',month:'long'})}</div><div class="mi">🕒 Treffpunkt ${g.time} Uhr</div><div class="mi">📍 ${esc(g.place)}</div><a class="mi" href="https://www.google.com/maps/search/${encodeURIComponent(g.place+' Karlsruhe')}" target="_blank" rel="noopener">🗺️ Route in Google Maps</a></div><button class="btn primary big" style="margin-top:10px" data-a="closeSheet">Schließen</button>`)},
-  taskNew:el=>taskSheet('',el.dataset.kid),
-  taskEdit:el=>taskSheet(el.dataset.id),
-  dayTog:el=>el.classList.toggle('on'),
-  taskSave:el=>{const t=$('tT').value.trim();if(!t){toast('Bitte eine Aufgabe eintragen');return}
-    const who=($('tW').querySelector('.on')||{}).dataset?.v||'Beide',i=($('tI').querySelector('.on')||{}).dataset?.v||'⭐',date=$('tDt').value;
-    let days=[...$('tD').querySelectorAll('.on')].map(b=>+b.dataset.v);if(!days.length&&!date)days=[0,1,2,3,4,5,6];
-    const id=el.dataset.id||uid(),list=ctasks().filter(x=>x.id!==id);list.push({id,t,who,i,days,date:date||''});put('meta','ctasks',{list},false);closeSheet();toast('Aufgabe gespeichert')},
-  taskDel:el=>{const c=ctasks().find(x=>x.id===el.dataset.id);if(c&&confirm('„'+c.t+'“ löschen?')){put('meta','ctasks',{list:ctasks().filter(x=>x.id!==c.id)},false);closeSheet();toast('Gelöscht')}},
   segPick:el=>{el.parentElement.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));el.classList.add('on')},
   emoPick:el=>{el.parentElement.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));el.classList.add('on')},
   saveEvent:el=>{const title=$('eT').value.trim(),date=$('eD').value;if(!title||!date){toast('Bitte Titel und Datum eintragen');return}
-    const id=el.dataset.id||uid();const old=S.data.events[id]||{};put('events',id,{...old,title,date,time:$('eZ').value,place:$('eP').value.trim(),who:segVal('eW')||'Alle',icon:segVal('eI')||'📌',repeat:segVal('eR')||'none'},false);closeSheet();toast('Termin gespeichert');S.sel=parse(date);render()},
+    const id=el.dataset.id||uid();const old=S.data.events[id]||{};put('events',id,{...old,title,date,time:$('eZ').value,place:$('eP').value.trim(),who:segVal('eW')||'Alle',icon:segVal('eI')||'📌',repeat:segVal('eR')||'none',remind:segVal('eRem')},false);closeSheet();toast('Termin gespeichert');S.sel=parse(date);render()},
   delEvent:el=>{const e=S.data.events[el.dataset.id];if(!e)return;
     if(e.repeat==='weekly'&&el.dataset.k&&el.dataset.k!==e.date){const c=prompt('Wiederkehrender Termin:\n1 = nur diesen Tag entfernen\n2 = alle Termine löschen','1');if(c==='1'){put('events',el.dataset.id,{skip:[...(e.skip||[]),el.dataset.k]});closeSheet();return}if(c!=='2')return}
     else if(!confirm('Termin „'+e.title+'“ löschen?'))return;del('events',el.dataset.id);closeSheet();toast('Gelöscht')},
@@ -70,13 +61,19 @@ const A={
   saveMe:()=>{ls.set('me',$('meIn').value.trim());toast('Gespeichert')},
   wake:()=>{ls.set('wake',!ls.get('wake',false));applyWake();moreSheet();toast(ls.get('wake',false)?'Bildschirm bleibt an, solange die App offen ist':'Bildschirm geht normal aus')},
   install:async()=>{if(deferredInstall){deferredInstall.prompt();deferredInstall=null}else alert('Im Browser-Menü (⋮ oder Teilen-Symbol) „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ wählen.')},
-  logout:async()=>{if(!confirm('Abmelden? Die Daten bleiben im Familienkonto gespeichert.'))return;closeSheet();await signOut(auth)},
-  toLogin:()=>{closeSheet();ls.set('mode','');$('app').classList.add('hidden');$('login').classList.remove('hidden')},
-  login:async()=>{$('lErr').textContent='';try{await signInWithEmailAndPassword(auth,$('lEmail').value.trim(),$('lPw').value)}catch(e){$('lErr').textContent=authErr(e)}},
-  signup:async()=>{$('lErr').textContent='';try{await createUserWithEmailAndPassword(auth,$('lEmail').value.trim(),$('lPw').value);toast('Familienkonto erstellt 🎉')}catch(e){$('lErr').textContent=authErr(e)}},
+  logout:async()=>{if(!confirm('Abmelden? Die Daten bleiben im Familienkonto gespeichert.'))return;closeSheet();S.parentUntil=0;if(FB)await FB.signOut(auth)},
+  toLogin:()=>{closeSheet();ls.set('mode','');S.mode=null;$('app').classList.add('hidden');$('login').classList.remove('hidden')},
+  login:async()=>{$('lErr').textContent='';$('lMsg').textContent='';if(!await ensureFB()){$('lErr').textContent='Keine Internetverbindung – Anmelden geht gerade nicht. „Ohne Konto testen“ funktioniert auch offline.';return}try{await FB.signInWithEmailAndPassword(auth,$('lEmail').value.trim(),$('lPw').value)}catch(e){$('lErr').textContent=authErr(e)}},
+  signup:async()=>{$('lErr').textContent='';$('lMsg').textContent='';if(!await ensureFB()){$('lErr').textContent='Keine Internetverbindung – Konto erstellen geht gerade nicht.';return}try{await FB.createUserWithEmailAndPassword(auth,$('lEmail').value.trim(),$('lPw').value);toast('Familienkonto erstellt 🎉')}catch(e){$('lErr').textContent=authErr(e)}},
+  forgotPw:async()=>{$('lErr').textContent='';$('lMsg').textContent='';const em=$('lEmail').value.trim();
+    if(!em||!/@/.test(em)){$('lErr').textContent='Bitte zuerst oben die Familien-E-Mail eintragen, dann „Passwort vergessen?“ tippen.';$('lEmail').focus();return}
+    if(!await ensureFB()){$('lErr').textContent='Keine Internetverbindung – Passwort zurücksetzen geht gerade nicht.';return}
+    try{await FB.sendPasswordResetEmail(auth,em);
+      $('lMsg').textContent='📧 Wenn es ein Konto mit dieser E-Mail gibt, kommt gleich eine E-Mail mit einem Link zum Zurücksetzen. Bitte auch im Spam-Ordner schauen.';
+    }catch(e){$('lErr').textContent=authErr(e)}},
   localMode:()=>{ls.set('mode','local');startLocal()},
 };
-const authErr=e=>({'auth/invalid-email':'Bitte eine gültige E-Mail eingeben.','auth/weak-password':'Das Passwort braucht mindestens 6 Zeichen.','auth/email-already-in-use':'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.','auth/invalid-credential':'E-Mail oder Passwort stimmt nicht.','auth/wrong-password':'E-Mail oder Passwort stimmt nicht.','auth/user-not-found':'Kein Konto gefunden – erst erstellen.','auth/network-request-failed':'Keine Internetverbindung.','auth/operation-not-allowed':'Anmeldung mit E-Mail ist im Firebase-Projekt nicht aktiviert.'}[e.code]||'Das hat nicht geklappt ('+(e.code||e.message)+').');
+const authErr=e=>({'auth/invalid-email':'Bitte eine gültige E-Mail eingeben.','auth/weak-password':'Das Passwort braucht mindestens 6 Zeichen.','auth/email-already-in-use':'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.','auth/invalid-credential':'E-Mail oder Passwort stimmt nicht.','auth/wrong-password':'E-Mail oder Passwort stimmt nicht.','auth/user-not-found':'Kein Konto gefunden – erst erstellen.','auth/network-request-failed':'Keine Internetverbindung.','auth/operation-not-allowed':'Anmeldung mit E-Mail ist im Firebase-Projekt nicht aktiviert.','auth/too-many-requests':'Zu viele Versuche – bitte kurz warten und noch einmal probieren.','auth/missing-email':'Bitte eine E-Mail eingeben.'}[e.code]||'Das hat nicht geklappt ('+(e.code||e.message)+').');
 
 /* Long-Press für Favoriten */
 let lpT=0,lpFired=false,lpXY=null;

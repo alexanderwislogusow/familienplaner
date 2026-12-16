@@ -116,12 +116,16 @@ function weekMealsSheet(){
   sheet(`<h3>🗓️ Essen der Woche</h3><p class="hint">${fmt(m,{day:'numeric',month:'long'})} – ${fmt(add(m,6),{day:'numeric',month:'long'})} · wird beim Tippen gespeichert</p>${[0,1,2,3,4,5,6].map(j=>{const k=key(add(m,j));return `<div class="wmeal"><b>${WD[j]} ${add(m,j).getDate()}.</b><input data-meal="${k}" value="${esc(meal(k))}" placeholder="—"><button class="btn sm" data-a="favs" data-k="${k}">⭐</button><button class="btn sm" data-a="idea" data-k="${k}">💡</button></div>`}).join('')}<button class="btn primary big" style="margin-top:14px" data-a="closeSheet">Fertig</button>`);
 }
 function moreSheet(){
-  sheet(`<h3>⚙️ Einstellungen</h3><div class="menu">
+  sheet(`<h3>⚙️ Mehr</h3><div class="menu">
   <div class="mi" style="cursor:default">👤 <span style="flex:1">Ich bin <input id="meIn" value="${esc(ls.get('me',''))}" placeholder="z. B. Papa" style="width:130px;padding:8px 10px;border-radius:11px;border:2px solid var(--line);font-weight:800"></span><button class="btn sm" data-a="saveMe">OK</button></div>
+  <button class="mi" data-a="parentArea">🔒 <span style="flex:1">Eltern-Bereich</span><small class="muted">Belohnungen · Aufgabenplan · PIN</small></button>
+  <button class="mi" data-a="backupExport">💾 <span style="flex:1">Backup als Datei speichern</span></button>
+  <button class="mi" data-a="backupImport">📂 <span style="flex:1">Backup / Termine aus Datei laden</span></button>
+  <button class="mi" data-a="remindCfg">🔔 <span style="flex:1">Termin-Erinnerungen</span><b style="margin-left:auto">${remindCfg().enabled===false?'Aus':'An'}</b></button>
   <button class="mi" data-a="wake">💡 Bildschirm anlassen: <b style="margin-left:auto">${ls.get('wake',false)?'An':'Aus'}</b></button>
   <button class="mi" data-a="install">📲 Als App auf den Startbildschirm</button>
-  <div class="mi" style="cursor:default;display:block">☁️ ${S.mode==='cloud'?`Familienkonto: <b>${esc(auth.currentUser?.email||'')}</b><div class="hint">Auf allen Geräten mit diesem Konto anmelden – dann ist alles synchron.</div>`:'Testmodus: Daten nur auf diesem Gerät.'}</div>
+  <button class="mi" data-a="whatsNew">✨ Was ist neu in ${VERSION}?</button>
+  <div class="mi" style="cursor:default;display:block">☁️ ${S.mode==='cloud'?`Familienkonto: <b>${esc((auth&&auth.currentUser&&auth.currentUser.email)||'')}</b><div class="hint">Auf allen Geräten mit diesem Konto anmelden – dann ist alles synchron.</div>`:'Testmodus: Daten nur auf diesem Gerät. Tipp: Backup als Datei speichern.'}</div>
   ${S.mode==='cloud'?'<button class="mi" data-a="logout" style="color:var(--red)">🚪 Abmelden</button>':'<button class="mi" data-a="toLogin">☁️ Familienkonto verbinden</button>'}
   </div><p class="hint" style="text-align:center;margin-top:12px">Familienplaner ${VERSION}</p>`);
 }
-

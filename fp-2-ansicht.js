@@ -13,7 +13,7 @@ function doRender(){
 }
 const sameDay=(a,b)=>key(a)===key(b);
 function dayStrip(){const m=monday(S.sel),t=key(new Date());return `<div class="daynav"><button class="btn soft round" data-a="shift" data-n="-1" aria-label="Vorheriger Tag">‹</button>${[0,1,2,3,4,5,6].map(j=>{const d=add(m,j),k=key(d);return `<button class="dayb ${k===key(S.sel)?'on':''} ${k===t?'today':''}" data-a="pick" data-k="${k}"><small>${WD[j]}</small><b>${d.getDate()}</b>${eventsOn(k).length?'<i class="evdot"></i>':''}</button>`}).join('')}<button class="btn soft round" data-a="shift" data-n="1" aria-label="Nächster Tag">›</button>${sameDay(S.sel,new Date())?'':'<button class="btn vio" data-a="today">Heute</button>'}</div>`}
-function evRow(e,showDate){const d=parse(e.occ||e.date);return `<button class="ev ${e.game?'game':''}" data-a="${e.game?'gameInfo':'editEvent'}" data-id="${esc(e.id)}" data-k="${e.occ||e.date}"><span class="when">${showDate?`<small>${WD[(d.getDay()+6)%7]}</small><b>${d.getDate()}.${d.getMonth()+1}.</b>`:`<b>${e.time||'–'}</b><small>${e.time?(e.game?'Treff':'Uhr'):'ganztags'}</small>`}</span><span class="what"><b>${esc(e.title)}</b><span>${[showDate&&e.time?(e.game?'Treffpunkt ':'')+e.time+' Uhr':'',e.who&&e.who!=='Alle'?e.who:'',e.place,e.repeat==='weekly'?'jede Woche':''].filter(Boolean).map(esc).join(' · ')}</span></span><span class="emo">${e.icon||'📌'}</span></button>`}
+function evRow(e,showDate){const d=parse(e.occ||e.date);return `<button class="ev ${e.game?'game':''}" data-a="editEvent" data-id="${esc(e.id)}" data-k="${e.occ||e.date}"><span class="when">${showDate?`<small>${WD[(d.getDay()+6)%7]}</small><b>${d.getDate()}.${d.getMonth()+1}.</b>`:`<b>${e.time||'–'}</b><small>${e.time?(e.game?'Treff':'Uhr'):'ganztags'}</small>`}</span><span class="what"><b>${esc(e.title)}</b><span>${[showDate&&e.time?(e.game?'Treffpunkt ':'')+e.time+' Uhr':'',e.who&&e.who!=='Alle'?kidName(e.who):'',e.place,e.repeat==='weekly'?'jede Woche':''].filter(Boolean).map(esc).join(' · ')}</span></span><span class="emo">${e.icon||'📌'}</span></button>`}
 function viewToday(){
   const d=S.sel,k=key(d),isT=sameDay(d,new Date()),w=weatherFor(k),p=plan(d);
   const nx=upcoming(4),first=nx[0],evs=eventsOn(k),m=meal(k);
@@ -28,7 +28,8 @@ function viewToday(){
   </header>
   ${dayStrip()}
   <div class="grid today">
-    <div class="col c-ev">
+    <div class="kidswrap">${kidKeys().map(kid=>kidCard(d,kid)).join('')}</div>
+      <div class="col c-ev">
       <section class="card"><h2><span class="ic vio">📅</span>Termine<button class="btn sm act" data-a="newEvent">＋ Termin</button></h2>
         ${first?`<div class="next"><div class="lbl">Als Nächstes · ${countdown(first.at)}</div><div class="tt">${first.icon||'📌'} ${esc(first.title)}</div><div>${fmt(first.at,{weekday:'long',day:'numeric',month:'long'})}${first.time?' · '+(first.game?'Treffpunkt ':'')+first.time+' Uhr':''}</div>${first.place?`<div style="opacity:.85">📍 ${esc(first.place)}</div>`:''}</div>`:''}
         <div class="lbl muted" style="font-weight:800;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;margin:6px 4px">${isT?'Heute':fmt(d,{weekday:'long'})}</div>
@@ -46,15 +47,14 @@ function viewToday(){
         <button class="btn green big" data-a="shopVoice">🎤 Reinsprechen, was fehlt</button>
       </section>
     </div>
-    <div class="kidswrap">${['Lukas','Emilia'].map(kid=>kidCard(d,kid)).join('')}</div>
-  </div>`;
+</div>`;
 }
 function kidCard(d,kid){
   const k=key(d),ts=tasksFor(d,kid),done=ts.filter(t=>isDone(k,kid,t.id)),open=ts.filter(t=>!isDone(k,kid,t.id));
   const pct=ts.length?Math.round(done.length/ts.length*100):0,C=2*Math.PI*24;
-  const row=t=>{const dn=isDone(k,kid,t.id);return `<button class="task ${dn?'done':''}" ${t.custom?`data-lp="task" data-i="${t.custom}" `:''}data-a="tick" data-kid="${kid}" data-id="${t.id}" data-k="${k}"><span class="ti">${t.i}</span><span class="tw"><span>${esc(t.t)}</span>${t.sub?`<small>${esc(t.sub)}</small>`:''}</span><span class="ck">✓</span></button>`};
-  return `<section class="kid ${kid==='Emilia'?'emi':''}"><div class="kid-head"><span class="ava">${kid==='Lukas'?'🦊':'🐱'}</span><div><h3>${kid}</h3><div class="stars">⭐ ${weekStars(kid)} ${weekStars(kid)===1?'Stern':'Sterne'} diese Woche</div></div><div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--c2)" stroke-width="7"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}" style="transition:stroke-dashoffset .5s"/></svg><span class="pct">${done.length}/${ts.length}</span></div></div>
-  ${!open.length?`<div class="allgood">🎉 Alles geschafft, ${kid}!</div>`:''}${open.map(row).join('')}${done.length&&open.length?'<div class="donehead">Erledigt</div>':''}${done.map(row).join('')}<button class="addtask" data-a="taskNew" data-kid="${kid}">＋ Aufgabe hinzufügen</button></section>`;
+  const row=t=>{const dn=isDone(k,kid,t.id);return `<div class="taskwrap"><button class="task ${dn?'done':''}" data-lp="task" data-i="${t.id}|${kid}" data-a="tick" data-kid="${kid}" data-id="${t.id}" data-k="${k}"><span class="ti">${t.i}</span><span class="tw"><span>${esc(t.t)}</span>${t.sub?`<small>${esc(t.sub)}</small>`:''}</span><span class="ck">✓</span></button><button class="taskmore" data-a="taskMenuBtn" data-i="${t.id}|${kid}" aria-label="Aufgabe bearbeiten">⋯</button></div>`};
+  return `<section class="kid ${kidCls(kid)}" data-kidkey="${esc(kid)}"><div class="kid-head"><span class="ava">${kidIcon(kid)}</span><div><h3>${esc(kidName(kid))}</h3><div class="stars">⭐ ${weekStars(kid)} ${weekStars(kid)===1?'Stern':'Sterne'} diese Woche</div></div><div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--c2)" stroke-width="7"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}" style="transition:stroke-dashoffset .5s"/></svg><span class="pct">${done.length}/${ts.length}</span></div></div>
+  ${!open.length?`<div class="allgood">🎉 Alles geschafft, ${esc(kidName(kid))}!</div>`:''}${open.map(row).join('')}${done.length&&open.length?'<div class="donehead">Erledigt</div>':''}${done.map(row).join('')}<button class="addtask" data-a="taskNew" data-kid="${kid}">＋ Aufgabe hinzufügen</button></section>`;
 }
 function viewWeek(){
   const m=monday(S.sel),t=key(new Date());
@@ -63,11 +63,11 @@ function viewWeek(){
   <div class="week">${[0,1,2,3,4,5,6].map(j=>{const d=add(m,j),k=key(d),evs=eventsOn(k),me=meal(k),p=plan(d),w=weatherFor(k);
     const sp=p.tasks.find(x=>x.id==='spuel');const cnt=kid=>{const ts=tasksFor(d,kid);return ts.filter(x=>isDone(k,kid,x.id)).length+'/'+ts.length};
     return `<article class="wday ${k===t?'today':''}" style="animation-delay:${j*40}ms"><h3>${fmt(d,{weekday:'long'})}<small>${w?w.e+' '+w.max+'° · ':''}${d.getDate()}.${d.getMonth()+1}.</small></h3>
-    ${evs.map(e=>`<div class="wrow"><span class="e">${e.icon||'📌'}</span><button data-a="${e.game?'gameInfo':'editEvent'}" data-id="${esc(e.id)}" data-k="${k}">${e.time?`<b>${e.time}</b> `:''}${esc(e.title)}</button></div>`).join('')}
+    ${evs.map(e=>`<div class="wrow"><span class="e">${e.icon||'📌'}</span><button data-a="editEvent" data-id="${esc(e.id)}" data-k="${k}">${e.time?`<b>${e.time}</b> `:''}${esc(e.title)}</button></div>`).join('')}
     <div class="wrow"><span class="e">${me?mealIcon(me):'🍽️'}</span><button data-a="editMeal" data-k="${k}" class="${me?'':'m'}">${me?esc(me):'Essen eintragen'}</button></div>
-    <div class="wrow"><span class="e">🍽️</span><span class="m">Tisch morgens <b style="color:var(--ink)">${p.first}</b>, abends <b style="color:var(--ink)">${p.first==='Lukas'?'Emilia':'Lukas'}</b></span></div>
-    ${sp?`<div class="wrow"><span class="e">🫧</span><span class="m">Spülmaschine <b style="color:var(--ink)">${sp.w}</b></span></div>`:''}
-    <div class="kidbar"><span class="l">🦊 ${cnt('Lukas')}</span><span class="m">🐱 ${cnt('Emilia')}</span></div>
+    <div class="wrow"><span class="e">🍽️</span><span class="m">Tisch morgens <b style="color:var(--ink)">${esc(kidName(p.first))}</b>, abends <b style="color:var(--ink)">${esc(kidName(p.second))}</b></span></div>
+    ${sp&&sp.w?`<div class="wrow"><span class="e">🫧</span><span class="m">Spülmaschine <b style="color:var(--ink)">${esc(kidName(sp.w))}</b></span></div>`:''}
+    <div class="kidbar">${kidKeys().map((kd,x)=>`<span class="${x?'m':'l'}">${kidIcon(kd)} ${cnt(kd)}</span>`).join('')}</div>
     <button class="btn sm" style="width:100%;margin-top:10px" data-a="pick" data-k="${k}" data-go="heute">Tag öffnen</button></article>`}).join('')}</div>`;
 }
 function viewShop(){

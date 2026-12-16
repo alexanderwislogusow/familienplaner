@@ -7,13 +7,14 @@ const dayLabel=k=>{const d=parse(k),t=key(new Date());return k===t?'heute':k===k
 const EMOS=['📌','🩺','🦷','🎂','🏫','⚽','🤾','🏊','🎵','🚗','✈️','🛍️','👪','🎉','💉','📞'];
 function eventSheet(e={}){
   sheet(`<h3>${e.id?'Termin bearbeiten':'Neuer Termin'}</h3>
-  <label class="field"><span>Was?</span><input id="eT" value="${esc(e.title||'')}" placeholder="z. B. Arzttermin Emilia"></label>
+  <label class="field"><span>Was?</span><input id="eT" value="${esc(e.title||'')}" placeholder="z. B. Arzttermin"></label>
   <div class="two"><label class="field"><span>Datum</span><input id="eD" type="date" value="${e.date||key(S.sel)}"></label><label class="field"><span>Uhrzeit</span><input id="eZ" type="time" value="${e.time||''}"></label></div>
   <label class="field"><span>Wo? (optional)</span><input id="eP" value="${esc(e.place||'')}" placeholder="z. B. Praxis Dr. Müller"></label>
-  <div class="field"><span>Für wen?</span><div class="seg" id="eW">${['Alle','Lukas','Emilia','Mama','Papa'].map(w=>`<button class="chipbtn ${(e.who||'Alle')===w?'on':''}" data-a="segPick" data-v="${w}">${w}</button>`).join('')}</div></div>
+  <div class="field"><span>Für wen?</span><div class="seg" id="eW">${[['Alle','Alle'],...kidKeys().map(kd=>[kd,kidIcon(kd)+' '+kidName(kd)]),['Mama','Mama'],['Papa','Papa']].map(([w,l])=>`<button class="chipbtn ${(e.who||'Alle')===w?'on':''}" data-a="segPick" data-v="${esc(w)}">${esc(l)}</button>`).join('')}</div></div>
+  <div class="field"><span>Erinnerung (auf diesem Gerät, wenn die App offen ist)</span><div class="seg" id="eRem">${[['','Standard'],['0','Keine'],['15','15 Min. vorher'],['60','1 Std. vorher'],['1440','1 Tag vorher']].map(([v,l])=>`<button class="chipbtn ${String(e.remind??'')===v?'on':''}" data-a="segPick" data-v="${v}">${l}</button>`).join('')}</div></div>
   <div class="field"><span>Symbol</span><div class="emopick" id="eI">${EMOS.map(x=>`<button class="${(e.icon||'📌')===x?'on':''}" data-a="emoPick" data-v="${x}">${x}</button>`).join('')}</div></div>
   <div class="field"><span>Wiederholen</span><div class="seg" id="eR">${[['none','Einmalig'],['weekly','Jede Woche']].map(([v,l])=>`<button class="chipbtn ${(e.repeat||'none')===v?'on':''}" data-a="segPick" data-v="${v}">${l}</button>`).join('')}</div></div>
-  <div class="btnrow" style="margin-top:8px">${e.id?`<button class="btn danger" data-a="delEvent" data-id="${e.id}" data-k="${e.occ||''}">Löschen</button>`:''}<button class="btn ghost" data-a="closeSheet">Abbrechen</button><button class="btn vio" data-a="saveEvent" data-id="${e.id||''}">Speichern</button></div>`);
+  <div class="btnrow" style="margin-top:8px">${e.id?`<button class="btn danger" data-a="delEvent" data-id="${e.id}" data-k="${e.occ||''}">Löschen</button><button class="btn" data-a="evPing" data-id="${e.id}" data-k="${e.occ||e.date||''}">🔔 Familie erinnern</button>`:''}<button class="btn ghost" data-a="closeSheet">Abbrechen</button><button class="btn vio" data-a="saveEvent" data-id="${e.id||''}">Speichern</button></div>`);
   if(!e.id)setTimeout(()=>$('eT')&&$('eT').focus(),250);
 }
 function mealSheet(k){
@@ -24,8 +25,8 @@ function mealSheet(k){
 }
 function favSheet(k){
   const f=favs();
-  sheet(`<h3>⭐ Lieblingsgerichte</h3><p class="hint" style="margin-bottom:12px">Tippen = für ${esc(dayLabel(k))} übernehmen · Gedrückt halten = umbenennen oder entfernen</p>
-  ${f.length?`<div class="favs">${f.map((x,i)=>`<button class="fav" data-lp="fav" data-i="${i}" data-a="useFav" data-k="${k}" data-v="${esc(x)}">${mealIcon(x)} ${esc(x)}</button>`).join('')}</div>`:'<div class="empty">Noch keine Favoriten gespeichert.</div>'}
+  sheet(`<h3>⭐ Lieblingsgerichte</h3><p class="hint" style="margin-bottom:12px">Tippen = für ${esc(dayLabel(k))} übernehmen · ✎ = umbenennen oder entfernen</p>
+  ${f.length?`<div class="favs">${f.map((x,i)=>`<span class="favwrap"><button class="fav" data-lp="fav" data-i="${i}" data-a="useFav" data-k="${k}" data-v="${esc(x)}">${mealIcon(x)} ${esc(x)}</button><button class="favedit" data-a="favMenuBtn" data-i="${i}" data-k="${k}" aria-label="Favorit bearbeiten">✎</button></span>`).join('')}</div>`:'<div class="empty">Noch keine Favoriten gespeichert.</div>'}
   <div class="voice" style="box-shadow:none;background:var(--bg);margin-top:8px"><input id="favIn" placeholder="Neues Lieblingsgericht…"><button class="btn amber" data-a="favAdd" data-k="${k}">＋</button></div>`);
 }
 
@@ -35,7 +36,7 @@ function taskSheet(id,kid){
   const c=ctasks().find(x=>x.id===id)||{who:kid||'Beide',days:[0,1,2,3,4,5,6],i:'⭐'};
   sheet(`<h3>${id?'✏️ Aufgabe ändern':'＋ Neue Aufgabe'}</h3>
   <label class="field"><span>Was ist zu tun?</span><input id="tT" value="${esc(c.t||'')}" placeholder="z. B. Blumen gießen" autocomplete="off"></label>
-  <div class="field"><span>Für wen?</span><div class="seg" id="tW">${['Lukas','Emilia','Beide'].map(w=>`<button class="chipbtn ${c.who===w?'on':''}" data-a="segPick" data-v="${w}">${w==='Lukas'?'🦊 ':w==='Emilia'?'🐱 ':'👫 '}${w}</button>`).join('')}</div></div>
+  <div class="field"><span>Für wen?</span><div class="seg" id="tW">${[...kidKeys().map(kd=>[kd,kidIcon(kd)+' '+kidName(kd)]),['Beide','👫 Beide']].map(([w,l])=>`<button class="chipbtn ${c.who===w?'on':''}" data-a="segPick" data-v="${esc(w)}">${esc(l)}</button>`).join('')}</div></div>
   <div class="field"><span>An welchen Tagen?</span><div class="seg" id="tD">${WDS.map((d,j)=>`<button class="chipbtn ${(c.days||[]).includes(j)&&!c.date?'on':''}" data-a="dayTog" data-v="${j}">${d}</button>`).join('')}</div></div>
   <label class="field"><span>Oder nur einmalig am (optional)</span><input id="tDt" type="date" value="${c.date||''}"></label>
   <div class="field"><span>Symbol</span><div class="emopick" id="tI">${TEMOS.map(x=>`<button class="${(c.i||'⭐')===x?'on':''}" data-a="emoPick" data-v="${x}">${x}</button>`).join('')}</div></div>

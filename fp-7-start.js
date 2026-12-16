@@ -5,9 +5,28 @@ setInterval(()=>{const now=new Date(),k=key(now);if(k!==lastDay){if(key(S.sel)==
 setInterval(loadWeather,30*60*1000);
 let idleT;['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{clearTimeout(idleT);idleT=setTimeout(()=>{if(S.view==='heute'&&!sameDay(S.sel,new Date())&&$('sheet').classList.contains('hidden')){S.sel=new Date();render()}},5*60*1000)}));
 window.addEventListener('online',()=>{S.online=true;render()});window.addEventListener('offline',()=>{S.online=false;render()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){applyWake();const k=key(new Date());if(k!==lastDay){S.sel=new Date();lastDay=k}render()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){applyWake();checkReminders();const k=key(new Date());if(k!==lastDay){S.sel=new Date();lastDay=k}render()}});
 S.weather=ls.get('weather',null);loadWeather();applyWake();
-onAuthStateChanged(auth,u=>{if(u){ls.set('mode','cloud');startCloud(u.uid)}else if(ls.get('mode','')==='local'){startLocal()}else{S.unsubs.forEach(f=>f());S.unsubs=[];S.mode=null;$('app').classList.add('hidden');$('login').classList.remove('hidden')}});
+let authWired=false;
+async function ensureFB(){
+  if(!await loadFB())return false;
+  if(!authWired){authWired=true;
+    FB.onAuthStateChanged(auth,u=>{
+      if(u){ls.set('mode','cloud');startCloud(u.uid)}
+      else if(ls.get('mode','')==='local'&&S.mode!=='local'){startLocal()}
+      else if(S.mode!=='local'){S.unsubs.forEach(f=>f());S.unsubs=[];S.mode=null;$('app').classList.add('hidden');$('login').classList.remove('hidden')}
+    });
+  }
+  return true;
+}
+(async function boot(){
+  if(ls.get('mode','')==='local'){startLocal();return}   // ohne Konto: kein CDN nötig, geht offline
+  const ok=await ensureFB();
+  if(!ok){ // SDK nicht ladbar (offline, noch nie online gewesen): Login zeigen, Testmodus geht trotzdem
+    $('login').classList.remove('hidden');
+    const e=$('lErr');if(e)e.textContent='Gerade keine Internetverbindung. Anmelden geht erst wieder online – „Ohne Konto testen“ funktioniert auch offline.';
+  }
+})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---------------- Galerie-Zähler und Zurück-Taste ---------------- */

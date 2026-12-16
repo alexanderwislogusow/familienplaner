@@ -4,18 +4,18 @@ const R=()=>S.data.meta.rewards||{};
 const rStart=()=>R().start||RSTART;
 const rTiers=()=>[...(R().tiers||[])].sort((a,b)=>a.n-b.n);
 const rLog=()=>R().log||[];
-const rSave=o=>put('meta','rewards',{...R(),...o},false);
+const rSave=o=>{const n={...R(),...o};Object.keys(n).forEach(k=>{if(n[k]===undefined)delete n[k]});put('meta','rewards',n,false)};
 const MI='display:flex;align-items:center;gap:8px;width:100%';
 
 /* Aufgaben-Einstellungen: Sterne/Minus je Aufgabe, entfernte Aufgaben */
 const TC=()=>S.data.meta.tcfg||{};
-const tcSave=o=>put('meta','tcfg',{...TC(),...o},false);
+const tcSave=o=>{const n={...TC(),...o};Object.keys(n).forEach(k=>{if(n[k]===undefined)delete n[k]});put('meta','tcfg',n,false)};
 const pts=id=>{const x=(TC().pts||{})[id]||{};return {p:x.p??1,m:x.m??1}};
 const isHidden=(id,kid)=>!!(TC().hide||{})[id+'-'+kid];
 function tfx(ts,kid){return ts.filter(t=>!isHidden(t.id,kid))}
 function taskName(id){
   if(id.startsWith('c_')){const c=ctasks().find(x=>x.id===id.slice(2));return c?{t:c.t,i:c.i||'⭐'}:{t:'Aufgabe',i:'⭐'}}
-  for(let j=0;j<7;j++){const x=plan(add(monday(new Date()),j)).tasks.find(t=>t.id===id);if(x)return {t:x.t+(x.sub&&!/dran/.test(x.sub)?' ('+x.sub+')':''),i:x.i}}
+  const x=famPlan().tasks.find(t=>t.id===id);if(x)return {t:x.t+(x.sub?' ('+x.sub+')':''),i:x.i||'⭐'}
   return {t:id,i:'⭐'};
 }
 
@@ -31,33 +31,32 @@ function balance(kid){
   const spent=rLog().filter(x=>x.kid===kid).reduce((s,x)=>s+x.n,0);
   return Math.max(0,bal-spent);
 }
-function parentOk(what){
-  const pin=R().pin;
-  if(pin){const v=prompt('🔒 '+what+'\nDas dürfen nur Mama oder Papa. Bitte PIN eingeben:');if(v===null)return false;if(v.trim()!==String(pin)){toast('PIN stimmt nicht');return false}return true}
-  return confirm('🔒 '+what+'\n\nDas dürfen nur Mama oder Papa.\nBist du Mama oder Papa?');
-}
+const rewardsActive=()=>rTiers().length>0||!!R().goal;
+/* Eltern-Schutz: PIN-Pflicht, sobald Belohnungen aktiv sind (und im
+   Eltern-Bereich immer). PIN liegt nur als Hash in den Daten (fp-10). */
+async function parentOk(what){return pinGate(what)}
 const rBar=p=>`<div style="height:10px;border-radius:99px;background:var(--c2,#e8e8f0);overflow:hidden"><div style="width:${Math.max(0,Math.min(100,p))}%;height:100%;border-radius:99px;background:var(--c,#7c5cff);transition:width .5s"></div></div>`;
 
 function decorate(){
   if(S.view!=='heute'||!$('main'))return;
-  const today=key(new Date()),bals={};
+  const bals={};
   document.querySelectorAll('#main .kid').forEach(sec=>{
-    const h=sec.querySelector('h3'),head=sec.querySelector('.kid-head');if(!h||!head)return;
-    const kid=h.textContent.trim(),b=bals[kid]=balance(kid),tiers=rTiers();
+    const head=sec.querySelector('.kid-head');if(!head)return;
+    const kid=sec.dataset.kidkey,b=bals[kid]=balance(kid),tiers=rTiers();
     const st=sec.querySelector('.stars');if(st)st.textContent='⭐ '+b+(b===1?' Stern':' Sterne');
-    sec.querySelectorAll('.task').forEach(el=>{const q=pts(el.dataset.id),tw=el.querySelector('.tw');if(tw&&(q.p!==1||q.m!==1))tw.insertAdjacentHTML('beforeend',`<small>⭐ +${q.p} · −${q.m}</small>`)});
     const nxt=tiers.find(t=>t.n>b),can=tiers.filter(t=>t.n<=b).pop();
-    const tk=tasksFor(parse(today),kid),pl=tk.reduce((s,t)=>s+pts(t.id).p,0),mi=tk.reduce((s,t)=>s+pts(t.id).m,0),got=tk.filter(t=>isDone(today,kid,t.id)).reduce((s,t)=>s+pts(t.id).p,0),risk=tk.filter(t=>!isDone(today,kid,t.id)).reduce((s,t)=>s+pts(t.id).m,0);
-    const dl=today>=rStart()?`Heute möglich: +${pl} ⭐ · bei Nichtstun −${mi} ⭐${got>0||risk<mi?` · schon geholt +${got}, noch offen −${risk}`:''}`:`Die Zählung startet am ${fmt(parse(rStart()),{day:'numeric',month:'long'})}`;
-    let info=nxt?`Nächste Belohnung: ${esc(nxt.i||'🎁')} ${esc(nxt.t)} · noch ${nxt.n-b} ⭐`:(tiers.length?'Alle Belohnungen erreicht 🎉':'Noch keine Belohnungen festgelegt');
-    if(can)info=`🎁 Einlösbar: ${esc(can.i||'🎁')} ${esc(can.t)}<br>`+info;
-    const html=`<div style="margin:4px 0 10px"><div style="font-weight:800;font-size:.85rem;margin-bottom:6px">${info}</div>${nxt?rBar(b/nxt.n*100):''}<div style="font-size:.78rem;font-weight:700;opacity:.8;margin-top:6px">${dl}</div><button class="btn sm" style="margin-top:8px" data-a="rewards" data-kid="${kid}">🏆 Belohnungen</button></div>`;
+    let info;
+    if(can&&nxt)info=`🎁 ${esc(can.i||'')} ${esc(can.t)} kannst du einlösen – noch ${nxt.n-b} ⭐ bis ${esc(nxt.i||'')} ${esc(nxt.t)}.`;
+    else if(can)info=`🎁 ${esc(can.i||'')} ${esc(can.t)} kannst du einlösen!`;
+    else if(nxt)info=`Noch ${nxt.n-b} ⭐ bis ${esc(nxt.i||'🎁')} ${esc(nxt.t)}.`;
+    else info='Noch keine Belohnungen festgelegt.';
+    const html=`<div style="margin:4px 0 10px"><div style="font-weight:800;font-size:.9rem;margin-bottom:6px">${info}</div>${nxt?rBar(b/nxt.n*100):''}<button class="btn sm" style="margin-top:8px" data-a="rewards" data-kid="${kid}">🏆 Belohnungen</button></div>`;
     head.insertAdjacentHTML('afterend',html);
   });
   const g=R().goal,w=document.querySelector('#main .kidswrap');
-  if(g&&w&&bals.Lukas!=null&&bals.Emilia!=null){
-    const sum=bals.Lukas+bals.Emilia,ok=sum>=g.n;
-    w.insertAdjacentHTML('afterbegin',`<section class="card" style="grid-column:1/-1"><h2><span class="ic vio">${esc(g.i||'🏆')}</span>Gemeinsames Ziel: ${esc(g.t)}</h2>${rBar(sum/g.n*100)}<div style="font-weight:800;margin:8px 0">⭐ ${sum} von ${g.n} · ${ok?'geschafft! 🎉':'noch '+(g.n-sum)+' zusammen'}</div>${ok?'<button class="btn amber" data-a="goalRedeem">🎁 Ziel einlösen</button>':''}</section>`);
+  if(g&&w){
+    const sum=kidKeys().reduce((s,kd)=>s+(bals[kd]??balance(kd)),0),ok=sum>=g.n;
+    w.insertAdjacentHTML('beforeend',`<section class="card" style="grid-column:1/-1"><h2><span class="ic vio">${esc(g.i||'🏆')}</span>Gemeinsames Ziel: ${esc(g.t)}</h2>${rBar(sum/g.n*100)}<div style="font-weight:800;margin:8px 0">⭐ ${sum} von ${g.n} · ${ok?'geschafft! 🎉':'noch '+(g.n-sum)+' zusammen'}</div>${ok?'<button class="btn amber" data-a="goalRedeem">🎁 Ziel einlösen</button>':''}</section>`);
   }
 }
 const _doRender=doRender;
@@ -65,7 +64,7 @@ doRender=function(){_doRender();decorate()};
 
 function rewardsSheet(kid){
   const b=balance(kid),ts=rTiers(),hist=rLog().filter(x=>x.kid===kid).slice(-3).reverse();
-  sheet(`<h3>${kid==='Lukas'?'🦊':'🐱'} ${kid}: ⭐ ${b}</h3>
+  sheet(`<h3>${kidIcon(kid)} ${esc(kidName(kid))}: ⭐ ${b}</h3>
   ${ts.length?`<div class="menu">${ts.map(t=>{const ok=b>=t.n;return `<button class="mi" style="${MI};${ok?'':'opacity:.55'}" data-a="rwRedeem" data-id="${t.id}" data-kid="${kid}"><span>${esc(t.i||'🎁')} ${esc(t.t)}</span><b style="margin-left:auto">${ok?'Einlösen · ':'noch '+(t.n-b)+' · '}⭐ ${t.n}</b></button>`}).join('')}</div>`:'<div class="empty">Noch keine Belohnungen festgelegt.</div>'}
   ${hist.length?`<p class="hint" style="margin-top:10px">Zuletzt eingelöst: ${hist.map(x=>esc(x.t)+' ('+fmt(parse(x.at),{day:'numeric',month:'numeric'})+')').join(', ')}</p>`:''}
   <div class="btnrow" style="margin-top:10px"><button class="btn soft" data-a="rwManage">⚙️ Verwalten (Mama/Papa)</button><button class="btn primary" data-a="closeSheet">Schließen</button></div>`);
@@ -73,14 +72,15 @@ function rewardsSheet(kid){
 function manageSheet(){
   const g=R().goal,nh=Object.values(TC().hide||{}).filter(Boolean).length;
   sheet(`<h3>⚙️ Belohnungen verwalten</h3>
-  <p class="hint" style="margin-bottom:10px">Zählung seit ${fmt(parse(rStart()),{day:'numeric',month:'long',year:'numeric'})}. Standard: ein ⭐ pro erledigter Aufgabe, −1 ⭐ pro unerledigter Aufgabe am Tagesende (nie unter 0). Pro Aufgabe änderbar: Aufgabe lange drücken.</p>
+  <p class="hint" style="margin-bottom:10px">Zählung seit ${fmt(parse(rStart()),{day:'numeric',month:'long',year:'numeric'})}. Standard: ein ⭐ pro erledigter Aufgabe, −1 ⭐ pro unerledigter Aufgabe am Tagesende (nie unter 0). Pro Aufgabe änderbar über den ⋯-Knopf an der Aufgabe.</p>
+  <div class="menu" style="margin-bottom:10px">${kidKeys().map(kd=>{const tk=tasksFor(new Date(),kd),pl=tk.reduce((s,t)=>s+pts(t.id).p,0),mi=tk.reduce((s,t)=>s+pts(t.id).m,0),got=tk.filter(t=>isDone(key(new Date()),kd,t.id)).reduce((s,t)=>s+pts(t.id).p,0),risk=tk.filter(t=>!isDone(key(new Date()),kd,t.id)).reduce((s,t)=>s+pts(t.id).m,0);return `<div class="mi" style="cursor:default;display:block">${kidIcon(kd)} <b>${esc(kidName(kd))}</b>: ⭐ ${balance(kd)}<div class="hint">Heute möglich +${pl} ⭐ · bei Nichtstun −${mi} ⭐ · schon geholt +${got}, noch offen −${risk}</div></div>`}).join('')}</div>
   <div class="menu">${rTiers().map(t=>`<button class="mi" style="${MI}" data-a="rwEdit" data-id="${t.id}"><span>${esc(t.i||'🎁')} ${esc(t.t)}</span><b style="margin-left:auto">⭐ ${t.n}</b></button>`).join('')}<button class="mi" style="${MI}" data-a="rwEdit" data-id="">＋ Neue Belohnung</button></div>
-  <div class="menu" style="margin-top:10px"><button class="mi" style="${MI}" data-a="rwGoal">${g?`<span>${esc(g.i||'🏆')} Gemeinsames Ziel: ${esc(g.t)}</span><b style="margin-left:auto">⭐ ${g.n}</b>`:'🏆 Gemeinsames Ziel festlegen'}</button>${nh?`<button class="mi" style="${MI}" data-a="rwHidden">↩️ Entfernte Aufgaben (${nh})</button>`:''}<button class="mi" style="${MI}" data-a="rwPin">🔒 ${R().pin?'PIN ändern oder entfernen':'PIN festlegen (optional)'}</button></div>
-  <button class="btn primary big" style="margin-top:10px" data-a="closeSheet">Fertig</button>`);
+  <div class="menu" style="margin-top:10px"><button class="mi" style="${MI}" data-a="rwGoal">${g?`<span>${esc(g.i||'🏆')} Gemeinsames Ziel: ${esc(g.t)}</span><b style="margin-left:auto">⭐ ${g.n}</b>`:'🏆 Gemeinsames Ziel festlegen'}</button>${nh?`<button class="mi" style="${MI}" data-a="rwHidden">↩️ Entfernte Aufgaben (${nh})</button>`:''}<button class="mi" style="${MI}" data-a="rwPin">🔒 ${R().pinHash||R().pin?'Eltern-PIN ändern':'Eltern-PIN festlegen'}</button></div>
+  <div class="btnrow" style="margin-top:10px"><button class="btn ghost" data-a="parentArea">Eltern-Bereich</button><button class="btn primary" data-a="closeSheet">Fertig</button></div>`);
 }
 function hiddenSheet(){
   const hs=Object.keys(TC().hide||{}).filter(k=>TC().hide[k]);
-  sheet(`<h3>↩️ Entfernte Aufgaben</h3>${hs.length?`<div class="menu">${hs.map(k=>{const i=k.lastIndexOf('-'),id=k.slice(0,i),kid=k.slice(i+1),n=taskName(id);return `<button class="mi" style="${MI}" data-a="tkRestore" data-key="${esc(k)}"><span>${n.i} ${esc(n.t)} · ${esc(kid)}</span><b style="margin-left:auto">Zurückholen</b></button>`}).join('')}</div>`:'<div class="empty">Keine entfernten Aufgaben.</div>'}<button class="btn primary big" style="margin-top:10px" data-a="rwBack">Zurück</button>`);
+  sheet(`<h3>↩️ Entfernte Aufgaben</h3>${hs.length?`<div class="menu">${hs.map(k=>{const kid=kidKeys().find(kd=>k.endsWith('-'+kd))||k.slice(k.lastIndexOf('-')+1),id=k.slice(0,k.length-kid.length-1),n=taskName(id);return `<button class="mi" style="${MI}" data-a="tkRestore" data-key="${esc(k)}"><span>${n.i} ${esc(n.t)} · ${esc(kidName(kid))}</span><b style="margin-left:auto">Zurückholen</b></button>`}).join('')}</div>`:'<div class="empty">Keine entfernten Aufgaben.</div>'}<button class="btn primary big" style="margin-top:10px" data-a="parentArea">Zurück zum Eltern-Bereich</button>`);
 }
 function rwForm(kind,id){
   const t=kind==='goal'?(R().goal||{}):(rTiers().find(x=>x.id===id)||{});
@@ -102,31 +102,33 @@ Object.assign(A,{
   tick:el=>{const {kid,id,k}=el.dataset;
     if(k!==key(new Date())){toast('Aufgaben kann man nur am heutigen Tag abhaken 🔒');return}
     const was=isDone(k,kid,id);vibe();put('done',k,{[id+'-'+kid]:!was});
-    if(!was){const ts=tasksFor(parse(k),kid);if(ts.every(t=>t.id===id||isDone(k,kid,t.id))){confetti();toast('Super, '+kid+'! Alles erledigt 🎉')}}},
-  tkPts:el=>{const id=el.dataset.id;if(!parentOk('Sterne für diese Aufgabe ändern'))return;const n=taskName(id),q=pts(id);
+    if(!was){const ts=tasksFor(parse(k),kid);if(ts.every(t=>t.id===id||isDone(k,kid,t.id))){confetti();toast('Super, '+kidName(kid)+'! Alles erledigt 🎉')}}},
+  tkPts:async el=>{const id=el.dataset.id;if(!await parentOk('Sterne für diese Aufgabe ändern'))return;const n=taskName(id),q=pts(id);
     sheet(`<h3>⭐ ${n.i} ${esc(n.t)}</h3><div class="two"><label class="field"><span>⭐ bei Erledigt</span><input id="pP" type="number" min="0" inputmode="numeric" value="${q.p}"></label><label class="field"><span>− ⭐ wenn nicht erledigt</span><input id="pM" type="number" min="0" inputmode="numeric" value="${q.m}"></label></div>
     <p class="hint">Gilt für diese Aufgabe bei beiden Kindern. Standard ist +1 und −1.</p>
     <div class="btnrow" style="margin-top:8px"><button class="btn ghost" data-a="closeSheet">Abbrechen</button><button class="btn vio" data-a="tkPtsSave" data-id="${id}">Speichern</button></div>`)},
   tkPtsSave:el=>{const p=Math.max(0,Math.round(+$('pP').value)),m=Math.max(0,Math.round(+$('pM').value));
     tcSave({pts:{...(TC().pts||{}),[el.dataset.id]:{p:isNaN(p)?1:p,m:isNaN(m)?1:m}}});closeSheet();toast('Gespeichert')},
-  tkDel:el=>{const id=el.dataset.id,kid=el.dataset.kid,n=taskName(id);
-    if(!parentOk('„'+n.t+'“ entfernen'))return;
+  tkDel:async el=>{const id=el.dataset.id,kid=el.dataset.kid,n=taskName(id);
+    if(!await parentOk('„'+n.t+'“ entfernen'))return;
     if(id.startsWith('c_')){put('meta','ctasks',{list:ctasks().filter(x=>x.id!==id.slice(2))},false);closeSheet();toast('Aufgabe gelöscht');return}
-    tcSave({hide:{...(TC().hide||{}),[id+'-'+kid]:true}});closeSheet();toast('Entfernt für '+kid+' – wiederholbar unter 🏆 Verwalten')},
+    tcSave({hide:{...(TC().hide||{}),[id+'-'+kid]:true}});closeSheet();toast('Entfernt für '+kidName(kid)+' – zurückholen im Eltern-Bereich')},
   tkRestore:el=>{tcSave({hide:{...(TC().hide||{}),[el.dataset.key]:false}});toast('Zurückgeholt');setTimeout(hiddenSheet,300)},
   rwHidden:()=>hiddenSheet(),
   rewards:el=>rewardsSheet(el.dataset.kid),
-  rwRedeem:el=>{const kid=el.dataset.kid,t=rTiers().find(x=>x.id===el.dataset.id);if(!t)return;
+  rwRedeem:async el=>{const kid=el.dataset.kid,t=rTiers().find(x=>x.id===el.dataset.id);if(!t)return;
     if(balance(kid)<t.n){toast('Noch nicht genug Sterne – es fehlen '+(t.n-balance(kid))+' ⭐');return}
-    if(!parentOk('„'+t.t+'“ für '+kid+' einlösen ('+t.n+' ⭐)'))return;
+    if(!await parentOk('„'+t.t+'“ für '+kidName(kid)+' einlösen ('+t.n+' ⭐)'))return;
     rSave({log:[...rLog(),{kid,n:t.n,t:t.t,at:key(new Date())}]});confetti();toast('🎁 '+t.t+' eingelöst!');setTimeout(()=>rewardsSheet(kid),300)},
-  goalRedeem:()=>{const g=R().goal;if(!g)return;const b={Lukas:balance('Lukas'),Emilia:balance('Emilia')};
-    if(b.Lukas+b.Emilia<g.n){toast('Noch nicht genug Sterne');return}
-    if(!parentOk('Gemeinsames Ziel „'+g.t+'“ einlösen ('+g.n+' ⭐)'))return;
-    const c={Lukas:0,Emilia:0};for(let i=0;i<g.n;i++){const kid=b.Lukas>=b.Emilia?'Lukas':'Emilia';b[kid]--;c[kid]++}
-    const at=key(new Date()),add2=['Lukas','Emilia'].filter(kd=>c[kd]).map(kd=>({kid:kd,n:c[kd],t:g.t+' (Ziel)',at}));
+  goalRedeem:async()=>{const g=R().goal;if(!g)return;const keys=kidKeys(),b={};keys.forEach(kd=>b[kd]=balance(kd));
+    const sum=keys.reduce((s,kd)=>s+b[kd],0);
+    if(sum<g.n){toast('Noch nicht genug Sterne');return}
+    if(!await parentOk('Gemeinsames Ziel „'+g.t+'“ einlösen ('+g.n+' ⭐)'))return;
+    const c={};keys.forEach(kd=>c[kd]=0);
+    for(let i=0;i<g.n;i++){const kid=keys.reduce((x,y)=>b[x]>=b[y]?x:y);b[kid]--;c[kid]++}
+    const at=key(new Date()),add2=keys.filter(kd=>c[kd]).map(kd=>({kid:kd,n:c[kd],t:g.t+' (Ziel)',at}));
     rSave({log:[...rLog(),...add2]});confetti();toast('🎉 '+g.t+' – Ziel eingelöst!')},
-  rwManage:()=>{if(parentOk('Belohnungen verwalten'))manageSheet()},
+  rwManage:async()=>{if(await parentOk('Belohnungen verwalten'))manageSheet()},
   rwEdit:el=>rwForm('tier',el.dataset.id),
   rwGoal:()=>rwForm('goal'),
   rwBack:()=>manageSheet(),
@@ -138,5 +140,5 @@ Object.assign(A,{
   rwDel:el=>{if(!confirm('Wirklich löschen?'))return;
     if(el.dataset.kind==='goal')rSave({goal:null});else rSave({tiers:(R().tiers||[]).filter(x=>x.id!==el.dataset.id)});
     toast('Gelöscht');setTimeout(manageSheet,300)},
-  rwPin:()=>{const v=prompt('PIN für Mama/Papa festlegen (z. B. 4 Ziffern).\nLeer lassen = keine PIN, nur Rückfrage:',R().pin||'');if(v===null)return;rSave({pin:v.trim()});toast(v.trim()?'PIN gespeichert 🔒':'PIN entfernt');setTimeout(manageSheet,300)},
+  rwPin:async()=>{if(await pinSetupSheet('Neue Eltern-PIN festlegen')){toast('PIN gespeichert 🔒');manageSheet()}},
 });

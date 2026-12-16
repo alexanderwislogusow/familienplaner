@@ -247,3 +247,43 @@ main{flex:1;min-width:0;padding:18px 16px calc(100px + var(--safeb));max-width:1
 .addtask{width:100%;margin-top:6px;padding:12px;border-radius:16px;border:2px dashed var(--line);background:transparent;font-weight:800;color:var(--muted)}
 .addtask:active{transform:scale(.98)}
 #tD .chipbtn{min-width:46px;text-align:center}
+
+/* ---------- Umbau 2.7.0 ---------- */
+.okmsg{color:var(--green);font-weight:700;font-size:.9rem}
+.taskwrap{display:flex;gap:6px;align-items:stretch;margin-bottom:8px}
+.taskwrap .task{flex:1;margin-bottom:0;min-width:0}
+.taskmore{flex:none;width:44px;border-radius:18px;background:#fff;border:2px solid var(--line);font-weight:900;color:var(--muted);font-size:1.1rem}
+.taskmore:active{transform:scale(.95)}
+.favwrap{display:flex;gap:6px;align-items:stretch}
+.favwrap .fav{flex:1}
+.favedit{flex:none;width:42px;border-radius:16px;background:#fff;border:2px solid var(--line);font-weight:900;color:var(--muted)}
+.kidrow{display:flex;gap:8px;margin-bottom:8px}
+.kidrow input{padding:12px 14px;border-radius:15px;border:2px solid var(--line);background:#fff;font-weight:700;outline:none;min-width:0}
+.kidrow input:first-child{width:70px;text-align:center;font-size:1.2rem}
+.kidrow input:last-child{flex:1}
+.recap{margin-top:18px}
+.recap-kid{padding:10px 0;border-top:1px solid var(--line)}
+.recap-kid:first-of-type{border-top:0}
+.recap-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0}
+.recap-nums div{background:var(--bg);border-radius:16px;padding:12px 8px;text-align:center}
+.recap-nums b{display:block;font-family:var(--fd);font-size:1.5rem;line-height:1.1}
+.recap-nums small{color:var(--muted);font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em}
+.recap details{margin-top:6px;font-weight:700;color:var(--muted);font-size:.88rem}
+.recap details ul{list-style:none;margin-top:6px;display:grid;gap:4px}
+/* Handy: Kinder + Termine zuerst (DOM-Reihenfolge), Essen/Besorgen kompakt */
+@media (max-width:639px){
+  .hero{gap:8px 12px;margin-bottom:12px}
+  .hero-date{min-width:180px}
+  .pill{padding:7px 12px;border-radius:16px}
+  .pill .big{font-size:1.25rem}
+  .pill .em{font-size:1.4rem}
+  .badge-swap{display:none}
+  .grid.today{gap:14px}
+  .c-food .card{padding:14px}
+  .c-food .meal{padding:10px;margin-bottom:8px;display:flex;align-items:center;gap:12px;text-align:left}
+  .c-food .meal .emo{font-size:1.9rem}
+  .c-food .meal .name{font-size:1.15rem;margin-top:0}
+  .c-food .btnrow .btn{min-height:40px;font-size:.85rem;padding:0 10px}
+  .c-food .btn.big{min-height:46px}
+  .mini-shop{margin-bottom:8px}
+}
